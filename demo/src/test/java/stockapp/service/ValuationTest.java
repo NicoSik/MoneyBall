@@ -467,4 +467,56 @@ class ValuationTest {
         assertEquals(LocalDate.parse("2026-10-01"), fund.pricedOn());
         assertEquals("NO0010582984", fund.isin());
     }
+
+    // --- a fund priced in another currency ------------------------------------
+
+    /** Entered in NOK, as every fund is, but priced in {@code priceCurrency}. */
+    private static AccountRepo.StoredHolding entered(String kind, String priceCurrency) {
+        return new AccountRepo.StoredHolding(
+                22, "0PUSD.F", "US Growth", "NOK", kind, "YAHOO", true, new BigDecimal("3"),
+                new BigDecimal("900"), new BigDecimal("2800"), null, null, "LU0073232471", null, priceCurrency);
+    }
+
+    private static Valuation.ValuedHolding valuedAt(double price, AccountRepo.StoredHolding stored) {
+        return Valuation.value(stored, "SpareBank 1 Fond", symbol ->
+                new YahooClient.Quote(symbol, price, "", "", osloTime("2026-12-18"), 90.0), FX, TODAY);
+    }
+
+    @Test
+    void aDollarFundIsConvertedButItsCostStaysInNok() {
+        Valuation.ValuedHolding fund = valuedAt(100.0, entered("FUND", "USD"));
+        assertAmount("3000.00", fund.valueNok());
+        assertAmount("2700.00", fund.costBasisNok());
+        assertAmount("300.00", fund.gainNok());
+        assertAmount("300.00", fund.dayChangeNok());
+        assertEquals("NOK", fund.currency());
+        assertEquals("USD", fund.priceCurrency());
+    }
+
+    @Test
+    void aFundKeepsItsEnteredValueWhenNoRateIsKnown() {
+        Valuation.ValuedHolding fund = valuedAt(100.0, entered("FUND", "JPY"));
+        assertFalse(fund.live());
+        assertAmount("2800.00", fund.valueNok());
+    }
+
+    @Test
+    void aShareIsPricedInItsHoldingsCurrencyWhateverTheInstrumentSays() {
+        assertEquals("NOK", entered("STOCK", "USD").priceCurrency());
+        assertAmount("300.00", valuedAt(100.0, entered("STOCK", "USD")).valueNok());
+    }
+
+    @Test
+    void aFundWithoutAnInstrumentCurrencyFallsBackToTheHoldings() {
+        assertEquals("NOK", entered("FUND", null).priceCurrency());
+    }
+
+    @Test
+    void aLowPriceIsRoundedAfterMultiplyingNotBefore() {
+        AccountRepo.StoredHolding cheap = new AccountRepo.StoredHolding(
+                23, "PENNY", "Penny", "USD", "STOCK", "YAHOO", true,
+                new BigDecimal("1000"), null, new BigDecimal("1"));
+        // 0.0123 USD is 0.123 NOK; rounded first it would be 0.12, and 120 kr.
+        assertAmount("123.00", valuedAt(0.0123, cheap).valueNok());
+    }
 }

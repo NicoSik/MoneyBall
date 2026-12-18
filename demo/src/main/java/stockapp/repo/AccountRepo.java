@@ -68,7 +68,27 @@ public final class AccountRepo {
                                 BigDecimal leverage,
                                 String direction,
                                 String isin,
-                                LocalDate valueAsOf) {
+                                LocalDate valueAsOf,
+                                String instrumentCurrency) {
+
+        /**
+         * The currency the live price is in. A fund's value and cost are
+         * entered in NOK whatever the fund is priced in, so its own currency is
+         * the instrument's. Everything else is priced in the holding's.
+         */
+        public String priceCurrency() {
+            return "FUND".equals(kind) && instrumentCurrency != null && !instrumentCurrency.isBlank()
+                    ? instrumentCurrency : currency;
+        }
+
+        /** For a holding about to be stored; the instrument keeps its own currency. */
+        public StoredHolding(int instrumentId, String symbol, String name, String currency,
+                             String kind, String priceSource, boolean verified,
+                             BigDecimal quantity, BigDecimal avgCost, BigDecimal valueNok,
+                             BigDecimal leverage, String direction, String isin, LocalDate valueAsOf) {
+            this(instrumentId, symbol, name, currency, kind, priceSource, verified,
+                    quantity, avgCost, valueNok, leverage, direction, isin, valueAsOf, null);
+        }
 
         /** For a synced holding, whose value is as new as its snapshot. */
         public StoredHolding(int instrumentId, String symbol, String name, String currency,
@@ -365,7 +385,7 @@ public final class AccountRepo {
         String sql = """
                 SELECT h.instrument_id, i.symbol, i.name, i.kind, i.price_source, i.verified,
                        h.quantity, h.avg_cost, h.currency, h.value_nok, h.leverage, h.direction,
-                       i.isin, h.value_as_of
+                       i.isin, h.value_as_of, i.currency AS instrument_currency
                   FROM holding h
                   JOIN instrument i ON i.id = h.instrument_id
                  WHERE h.snapshot_id = ?
@@ -391,7 +411,8 @@ public final class AccountRepo {
                             rs.getBigDecimal("leverage"),
                             rs.getString("direction"),
                             rs.getString("isin"),
-                            rs.getDate("value_as_of") == null ? null : rs.getDate("value_as_of").toLocalDate()));
+                            rs.getDate("value_as_of") == null ? null : rs.getDate("value_as_of").toLocalDate(),
+                            rs.getString("instrument_currency")));
                 }
             }
         } catch (SQLException e) {

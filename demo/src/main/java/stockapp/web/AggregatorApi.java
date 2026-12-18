@@ -377,6 +377,7 @@ public final class AggregatorApi {
         }
         String currency = ctx.queryParam("currency");
         String suffix = YahooClient.suffixForCurrency(currency);
+        boolean forFund = "true".equals(ctx.queryParam("fund"));
 
         List<Map<String, Object>> results = new ArrayList<>();
         for (YahooClient.Match match : yahoo.search(query)) {
@@ -384,7 +385,8 @@ public final class AggregatorApi {
             // the whole point is to stop a Danish share class standing in for a
             // Norwegian one.
             // A fund has no exchange suffix of its own (a NOK fund is 0P....IR),
-            // so it is held to the currency of its price instead.
+            // so it is held to the currency of its price instead - unless the
+            // search is for a fund, which may be priced in any currency.
             boolean fund = "MUTUALFUND".equalsIgnoreCase(match.quoteType());
             if (!fund && !suffix.isEmpty() && !match.symbol().endsWith(suffix)) {
                 continue;
@@ -395,7 +397,7 @@ public final class AggregatorApi {
             row.put("exchange", match.exchange());
             row.put("type", match.quoteType());
             Optional<YahooClient.Quote> price = yahoo.quote(match.symbol());
-            if (fund && currency != null && !currency.isBlank()
+            if (fund && !forFund && currency != null && !currency.isBlank()
                     && price.filter(quote -> currency.equalsIgnoreCase(quote.currency())).isEmpty()) {
                 continue;
             }

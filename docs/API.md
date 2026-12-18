@@ -57,6 +57,8 @@ current price, false means it is the value the broker reported at import.
 `pricedOn` is the date of the live price, or of a reported value older than its
 account. A fund (`kind: "FUND"`) has a day change only when its NAV is dated
 today, and is the only kind that has an `isin`.
+`priceCurrency` is the currency of `price`. It differs from `currency`, which
+`avgCost` is in, only for a fund priced in another currency than NOK.
 `avgCost` and everything derived from it are null for DNB holdings, which
 report cost basis only at portfolio level.
 
@@ -96,7 +98,8 @@ writing anything.
              "valueNok": 3969.00, "status": "NEEDS_REVIEW", "symbol": "AEYE",
              "resolvedName": "AudioEye, Inc.", "livePrice": 12.60,
              "note": "Price differs by 500% — possible split, stale export, or wrong instrument",
-             "knownAlias": false, "fund": false, "valueAsOf": null }],
+             "knownAlias": false, "fund": false, "valueAsOf": null,
+             "priceCurrency": "USD" }],
   "fundAccountName": "Nordnet Fond", "dropped": [] }
 ```
 
@@ -121,7 +124,8 @@ account's snapshot, so a single fund would replace everything else in it.
 `isin`, `costBasisNok` and `valueAsOf` are optional; `name`, `units` and
 `valueNok` are required. Only an `isin` confirms a fund. Without one the row
 comes back as `NEEDS_REVIEW`, suggesting the fund by that name whose NAV is
-closest to value ÷ units. `valueAsOf` is the date the value is from, null for
+closest to value ÷ units. The value and cost are always in NOK; a fund priced in
+another currency is compared after conversion. `valueAsOf` is the date the value is from, null for
 today. Numbers may be sent as strings, with a comma as the decimal separator.
 
 ### `POST /api/holdings/import/commit`
@@ -140,10 +144,11 @@ reviewing again. A row left unresolved is still imported — carried at its
 broker-reported value — but deliberately *not* remembered, so the price check
 runs again next time.
 
-### `GET /api/holdings/lookup?q=&currency=`
+### `GET /api/holdings/lookup?q=&currency=&fund=`
 Symbol search for the reconcile screen, filtered to the market the currency
 implies, with a live price for each candidate so the right one is obvious. Funds
 have no market suffix, so they are filtered by the currency of their price.
+`fund=true` searches for a fund holding and returns funds in every currency.
 
 ```json
 [{ "symbol": "LIDR", "name": "AEye, Inc.", "exchange": "NMS",

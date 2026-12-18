@@ -8,7 +8,7 @@ so this is inference, and the rules below are what make it safe.
 
 **`InstrumentResolver`**
 - `resolve(ticker, isin, name, currency, expectedPrice)` — finds the symbol for one export row, trying the ISIN, then the ticker, then the name, and checks its live price against the export's. Returns a `Resolution`: confirmed, needs review, or unresolved.
-- `resolveFund(isin, name, currency, expectedNav)` — the same for a mutual fund: confirmed by its ISIN alone; a name only suggests the fund with the closest NAV, for review.
+- `resolveFund(isin, name, currency, expectedNav)` — the same for a mutual fund: confirmed by its ISIN alone; a name only suggests the fund with the closest NAV, for review. NAVs are compared in NOK, so the fund may be priced in any currency with a known rate (`convertible(currency)`).
 - `isIsin(code)` — whether a code is shaped like an ISIN.
 - `describe(symbol)` — the live quote for a symbol the user picked by hand.
 - `queriesFor(name)` — what to search for: the name as given, then without a trailing share-class letter.

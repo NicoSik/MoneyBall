@@ -70,6 +70,13 @@ class ImportServiceTest {
         assertNull(ImportService.currencyRefusal("USD", quote("LIDR", "")));
     }
 
+    @Test
+    void aFundMayBePricedInAnyCurrencyWithARate() {
+        assertNull(ImportService.fundRefusal(quote("0P1.F", "EUR"), true));
+        assertTrue(ImportService.fundRefusal(quote("0P1.T", "JPY"), false).contains("JPY"));
+        assertTrue(ImportService.fundRefusal(quote("0P1.X", ""), true) != null, "an unknown currency is not NOK");
+    }
+
     private static InstrumentRepo.Instrument instrument(String symbol, String name) {
         return new InstrumentRepo.Instrument(1, null, symbol, name, "USD", "STOCK", "YAHOO", false);
     }
@@ -155,7 +162,7 @@ class ImportServiceTest {
 
     private static ImportService.PreviewRow row(String isin, String symbol, String name, boolean fund) {
         return new ImportService.PreviewRow(0, name, null, isin, "NOK", BigDecimal.TEN, null, null, BigDecimal.TEN,
-                "CONFIRMED", symbol, name, null, null, false, fund, null);
+                "CONFIRMED", symbol, name, null, null, false, fund, null, "NOK");
     }
 
     @Test

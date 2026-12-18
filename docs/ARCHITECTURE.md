@@ -110,13 +110,19 @@ things make it safe:
 **Funds are the hard case**, so they resolve apart from shares, in
 `InstrumentResolver.resolveFund`. Nordnet's export has no funds and DNB's fund
 sheets may be empty, so they are entered by hand into their own accounts ("DNB
-Fond", "Nordnet Fond"). Fund rows in a DNB file go there too, because an import
+Fond", "Nordnet Fond", "SpareBank 1 Fond"). Fund rows in a DNB file go there too, because an import
 replaces its account's whole snapshot and a shares-only file would remove them.
 
 Only an ISIN confirms a fund. Share classes share a name and can be 2% apart,
 and Yahoo's search returns at most seven of them, not the same ones every time.
 So the class that fits the typed NAV may be a neighbour of one Yahoo left out. A
 match by name is therefore the closest NAV, suggested for a person to accept.
+A fund's value and cost are entered in NOK, but the fund may be priced in euro or
+dollars. The holding's currency stays NOK, so an exchange rate never changes what
+was paid, and the instrument keeps the currency of the price.
+`StoredHolding.priceCurrency()` picks between them, and only funds differ: a
+share priced in another currency than its holding is the wrong listing.
+
 The ISIN is kept on the instrument, for funds only: a share's ISIN covers
 listings in several currencies, so it does not name one price.
 
