@@ -401,3 +401,17 @@ Two subtleties in the chart worth preserving:
   does not fire while a document is not being composited — a background tab, a
   hidden panel — and since all drawing lives in the rAF callback, without the
   backstop the canvas stays permanently blank in those states.
+
+## The housing calculator
+
+`POST /api/housing/calculate` answers "what can I buy, and should I put in
+minimum equity or more?" under the Norwegian lending rules. It belongs to the
+holdings half and only reads it: cash, investments and unrealised gain come
+from `ValuationService.valueEverything()` unless the request overrides them.
+Nothing is stored; the screen keeps its inputs in `localStorage`.
+
+The arithmetic is `HousingCalculator`, pure and tested like `Valuation`. The
+rules and tax rates are one `Rates` record, `NORWAY_2027`, with their sources
+and the date they were checked, so a change in the law is a change of numbers.
+The stress test runs as a bank's budget does: net pay less living costs,
+common costs and every loan at the stress rate.
