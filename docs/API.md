@@ -142,7 +142,8 @@ runs again next time.
 
 ### `GET /api/holdings/lookup?q=&currency=`
 Symbol search for the reconcile screen, filtered to the market the currency
-implies, with a live price for each candidate so the right one is obvious.
+implies, with a live price for each candidate so the right one is obvious. Funds
+have no market suffix, so they are filtered by the currency of their price.
 
 ```json
 [{ "symbol": "LIDR", "name": "AEye, Inc.", "exchange": "NMS",
