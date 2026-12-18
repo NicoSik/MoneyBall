@@ -1,12 +1,12 @@
 # web
 
-HTTP routes and the error contract. `Api` serves the paper-trading half under
+HTTP routes and the error contract. `Api` serves the health check and the JSON 404 under
 `/api/*`; `AggregatorApi` serves holdings under `/api/holdings/*`. Every
 endpoint is documented in `docs/API.md`.
 
 ## What's inside
 
-- **`Api`** — `register(routes)`: health, search, quotes, rail rows, charts, watchlists, the paper portfolio and alerts, ending with the JSON 404 catch-all.
+- **`Api`** — `register(routes)`: the health check, ending with the JSON 404 catch-all.
 - **`AggregatorApi`** — `register(routes)`: holdings, history, file imports, fund entry, eToro sync, bank linking and sync, symbol lookup, and fixing a holding's match.
 - **`HousingApi`** — `register(routes)`: the housing calculator, `POST /api/housing/calculate`; `parse(body, holdings, today)` reads its body, with the holdings as the default funds.
 - **`ErrorHandlers`** — `register(routes)`: every exception to a status code and `{"error": …}`.

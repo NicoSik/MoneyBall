@@ -5,30 +5,20 @@ import io.javalin.http.staticfiles.Location;
 import okhttp3.OkHttpClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import stockapp.alpaca.AlpacaClient;
 import stockapp.enablebanking.EnableBankingClient;
 import stockapp.etoro.EtoroClient;
 import stockapp.market.InstrumentResolver;
-import stockapp.model.Stock;
 import stockapp.norgesbank.NorgesBankClient;
 import stockapp.repo.AccountRepo;
-import stockapp.repo.AlertRepo;
 import stockapp.repo.BankLinkRepo;
 import stockapp.repo.ClosingPriceRepo;
 import stockapp.repo.FxRepo;
 import stockapp.repo.InstrumentRepo;
-import stockapp.repo.PortfolioRepo;
-import stockapp.repo.StockRepo;
-import stockapp.repo.WatchlistRepo;
-import stockapp.service.AlertService;
 import stockapp.service.EtoroSyncService;
 import stockapp.service.FxService;
 import stockapp.service.HoldingsHistorySync;
 import stockapp.service.ImportService;
-import stockapp.service.AlpacaSync;
 import stockapp.service.BankSyncService;
-import stockapp.service.MarketData;
-import stockapp.service.PortfolioService;
 import stockapp.service.Scheduler;
 import stockapp.service.ValuationService;
 import stockapp.web.AggregatorApi;
@@ -38,10 +28,7 @@ import stockapp.web.GsonMapper;
 import stockapp.web.HousingApi;
 import stockapp.yahoo.YahooClient;
 
-import java.math.BigDecimal;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -62,11 +49,6 @@ public final class App {
      */
     private static final String BIND_HOST = "127.0.0.1";
 
-    private static final String PORTFOLIO_NAME = "Paper Portfolio";
-
-    /** Seeded on first run so a fresh install opens on something, not a blank page. */
-    private static final List<String> STARTER_SYMBOLS =
-            List.of("AAPL", "MSFT", "NVDA", "TSLA", "AMZN", "GOOGL", "META", "SPY");
 
     public static void main(String[] args) {
         banner();
@@ -76,25 +58,12 @@ public final class App {
         Db db = new Db();
         db.migrate();
 
-        StockRepo stocks = new StockRepo(db);
-        WatchlistRepo watchlists = new WatchlistRepo(db);
-        PortfolioRepo portfolios = new PortfolioRepo(db);
-        AlertRepo alerts = new AlertRepo(db);
-
         // One HTTP client for every upstream: each API client derives its own
         // timeouts from it, but they share a connection pool and dispatcher.
         OkHttpClient http = new OkHttpClient();
 
-        AlpacaClient alpaca = new AlpacaClient(http);
-        MarketData marketData = new MarketData(alpaca, stocks);
-        AlpacaSync alpacaSync = new AlpacaSync(alpaca, stocks);
-        PortfolioService portfolio = new PortfolioService(portfolios, stocks, marketData, alpacaSync, PORTFOLIO_NAME);
-        AlertService alertService = new AlertService(alerts, marketData);
-
-        // --- Multi-broker aggregator ---------------------------------------
-        // Separate from everything above: real holdings from DNB, Nordnet and
-        // eToro, valued in NOK. Alpaca cannot price Oslo Børs (it resolves
-        // "DNB" to Dun & Bradstreet), so this half uses Yahoo and Norges Bank.
+        // Real holdings from DNB, Nordnet and eToro, valued in NOK: prices from
+        // Yahoo, exchange rates from Norges Bank.
         AccountRepo accountRepo = new AccountRepo(db);
         InstrumentRepo instrumentRepo = new InstrumentRepo(db);
         FxRepo fxRepo = new FxRepo(db);
@@ -126,28 +95,11 @@ public final class App {
                     Config.ENABLE_BANKING_KEY_FILE.isBlank() ? "not set" : Config.ENABLE_BANKING_KEY_FILE);
         }
 
-        portfolios.ensurePortfolio(PORTFOLIO_NAME, new BigDecimal(Config.PAPER_STARTING_CASH));
-        seedWatchlist(stocks, watchlists);
-
-        if (Config.SYNC_ASSETS_ON_START) {
-            try {
-                alpacaSync.syncAssets();
-            } catch (RuntimeException e) {
-                log.warn("Asset sync skipped: {}", e.getMessage());
-            }
-        } else {
-            // Locale.ROOT: the default locale groups with U+00A0, which the
-            // Windows console renders as a replacement character.
-            log.info("{} stocks already in the database (set SYNC_ASSETS_ON_START=true to refresh at boot)",
-                    String.format(Locale.ROOT, "%,d", stocks.count()));
-        }
-
-        Scheduler scheduler = new Scheduler(alertService, alpacaSync, stocks, watchlists, etoroSync, bankSync,
-                historySync);
+        Scheduler scheduler = new Scheduler(etoroSync, bankSync, historySync);
         scheduler.start();
         historySync.refreshInBackground();
 
-        Api api = new Api(stocks, watchlists, alerts, marketData, portfolio, alertService, alpaca);
+        Api api = new Api();
         AggregatorApi aggregatorApi = new AggregatorApi(
                 accountRepo, instrumentRepo, importService, valuation, historySync, yahoo, etoroSync, etoroClient, bankSync);
         HousingApi housingApi = new HousingApi(valuation);
@@ -167,7 +119,7 @@ public final class App {
                         "Cache-Control", "no-cache, must-revalidate");
             });
             // The UI is one page with a client-side router. Serving index.html
-            // for any unmatched path is what makes /AAPL and /portfolio work as
+            // for any unmatched path is what makes /holdings and /housing work as
             // real URLs - shareable, bookmarkable, and correct on reload.
             config.spaRoot.addFile("/", "/public/index.html", Location.CLASSPATH);
             config.startup.showJavalinBanner = false;
@@ -190,34 +142,12 @@ public final class App {
             shutdown(http);
             db.close();
             log.info("Stopped");
-        }, "ticker-shutdown"));
+        }, "moneyball-shutdown"));
 
         System.out.println();
-        System.out.println("  Ticker is running -> http://localhost:" + Config.SERVER_PORT);
+        System.out.println("  Moneyball is running -> http://localhost:" + Config.SERVER_PORT);
         System.out.println("  Press Ctrl-C to stop.");
         System.out.println();
-    }
-
-    /**
-     * Creates a starter watchlist the first time the app runs.
-     *
-     * <p>Only symbols actually present in the database are added, so this is a
-     * no-op rather than an error on an empty or partially synced install.
-     */
-    private static void seedWatchlist(StockRepo stocks, WatchlistRepo watchlists) {
-        if (!watchlists.isEmpty()) {
-            return;
-        }
-        var created = watchlists.create("My Watchlist");
-        int added = 0;
-        for (String symbol : STARTER_SYMBOLS) {
-            Stock stock = stocks.findBySymbol(symbol).orElse(null);
-            if (stock != null) {
-                watchlists.addItem(created.id(), stock.id());
-                added++;
-            }
-        }
-        log.info("Created starter watchlist with {} symbols", added);
     }
 
     /** A key file path from .env, with a leading ~ expanded; null when unset. */
@@ -244,13 +174,8 @@ public final class App {
     }
 
     private static void banner() {
-        System.out.println("""
-
-                  ______ _      __
-                 /_  __/(_)____/ /_____ _____
-                  / /  / // ___/ //_/ _ \\/ ___/
-                 / /  / // /__/ ,< /  __/ /
-                /_/  /_/ \\___/_/|_|\\___/_/     market watchlists, charts, paper trades
-                """);
+        System.out.println();
+        System.out.println("  Moneyball - your holdings, bank balances and what a home would cost");
+        System.out.println();
     }
 }

@@ -75,11 +75,11 @@ ul {
        or table then pushes the whole grid past the viewport and the page starts
        scrolling sideways. Explicitly allowing the track to shrink to 0 lets the
        children be the ones that scroll or wrap. */
-    grid-template-columns: var(--rail-width) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: var(--topbar-height) 1fr;
     grid-template-areas:
-        "topbar topbar"
-        "rail   main";
+        "topbar"
+        "main";
     min-height: 100vh;
     /* Belt and braces: nothing about this app is ever meant to pan sideways. */
     overflow-x: hidden;
@@ -1122,8 +1122,7 @@ ul {
         grid-template-columns: minmax(0, 1fr);
         grid-template-areas:
             "topbar"
-            "main"
-            "rail";
+            "main";
     }
 
     .rail {

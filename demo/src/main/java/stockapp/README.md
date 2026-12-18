@@ -9,8 +9,6 @@ and applies the migrations in `resources/db/migration/`.
 Everything else lives in a package. The app has two halves that share no
 tables, endpoints or screens:
 
-- **Paper trading** — watchlists, charts, a simulated portfolio. US equities
-  from Alpaca.
 - **Holdings** — real accounts from DNB, Nordnet and eToro, plus linked bank
   balances, valued in NOK. The housing calculator (`service/HousingCalculator`,
   `web/HousingApi`) is part of this half: it reads the holdings' cash,
@@ -18,7 +16,7 @@ tables, endpoints or screens:
 
 | Package | What it is |
 |---|---|
-| `alpaca/`, `etoro/`, `enablebanking/`, `yahoo/`, `norgesbank/` | One client per external API |
+| `etoro/`, `enablebanking/`, `yahoo/`, `norgesbank/` | One client per external API |
 | `importer/` | Reading broker export files |
 | `market/` | Deciding which instrument an export row refers to |
 | `model/` | Plain data shared across layers |
@@ -32,7 +30,7 @@ tables, endpoints or screens:
 - `main(args)` — validates config, migrates the database, builds every object, starts the server on 127.0.0.1.
 
 **`Config`**
-- `validate()` — refuses to start without Alpaca keys; warns on an empty DB password.
+- `validate()` — warns on an empty DB password; nothing else is required.
 - `summary()` — the startup configuration, with the API key masked.
 - `get(key, default)`, `getInt`, `getBool` — one setting: system property, then environment, then `.env`, then the default.
 

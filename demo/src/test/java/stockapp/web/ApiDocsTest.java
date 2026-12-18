@@ -66,8 +66,8 @@ class ApiDocsTest {
     /** Guards the two tests above: if the patterns stop matching, both would pass on nothing. */
     @Test
     void bothSidesAreFound() throws IOException {
-        assertTrue(registeredRoutes().size() >= 30, "found only " + registeredRoutes());
-        assertTrue(documentedRoutes().size() >= 30, "found only " + documentedRoutes());
+        assertTrue(registeredRoutes().size() >= 15, "found only " + registeredRoutes());
+        assertTrue(documentedRoutes().size() >= 15, "found only " + documentedRoutes());
     }
 
     /** "METHOD /path" for every route the web package registers, except the catch-all. */

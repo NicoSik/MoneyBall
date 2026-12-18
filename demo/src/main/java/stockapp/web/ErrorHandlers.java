@@ -5,11 +5,9 @@ import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import stockapp.alpaca.AlpacaException;
 import stockapp.enablebanking.EnableBankingException;
 import stockapp.etoro.EtoroException;
 import stockapp.importer.ImportException;
-import stockapp.repo.PortfolioRepo;
 
 import java.util.Map;
 
@@ -35,16 +33,12 @@ public final class ErrorHandlers {
         routes.exception(NotFound.class, (e, ctx) ->
                 fail(ctx, HttpStatus.NOT_FOUND, e.getMessage()));
 
-        // Valid requests the app refused - an order without the buying power,
-        // or a broker file it could not reconcile. Not bugs.
-        routes.exception(PortfolioRepo.TradeRejected.class, (e, ctx) ->
-                fail(ctx, HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage()));
+        // A valid request the app refused: a broker file it could not reconcile.
         routes.exception(ImportException.class, (e, ctx) ->
                 fail(ctx, HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage()));
 
         // Upstream failures. eToro's and Enable Banking's messages are written
-        // for a person (bad keys, rate limit, an expired bank login); Alpaca's
-        // are not, so a generic one goes out.
+        // for a person (bad keys, rate limit, an expired bank login).
         routes.exception(EtoroException.class, (e, ctx) -> {
             log.warn("eToro failure on {} {}: {}", ctx.method(), ctx.path(), e.getMessage());
             fail(ctx, HttpStatus.BAD_GATEWAY, e.getMessage());
@@ -52,10 +46,6 @@ public final class ErrorHandlers {
         routes.exception(EnableBankingException.class, (e, ctx) -> {
             log.warn("Enable Banking failure on {} {}: {}", ctx.method(), ctx.path(), e.getMessage());
             fail(ctx, HttpStatus.BAD_GATEWAY, e.getMessage());
-        });
-        routes.exception(AlpacaException.class, (e, ctx) -> {
-            log.warn("Alpaca failure on {} {}: {}", ctx.method(), ctx.path(), e.getMessage());
-            fail(ctx, HttpStatus.BAD_GATEWAY, "The market data provider is not responding. Try again shortly.");
         });
 
         routes.exception(Exception.class, (e, ctx) -> {
