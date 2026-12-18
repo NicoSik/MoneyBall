@@ -169,19 +169,20 @@ public final class InstrumentResolver {
     }
 
     /**
-     * Resolves a mutual fund, by its ISIN when there is one, else by name and
-     * NAV.
+     * Resolves a mutual fund. Only an ISIN confirms one; a name and a NAV lead
+     * to a suggestion for a person to accept.
      *
      * <p>Kept apart from {@link #resolve} because a fund's share classes share
      * a name and can lie within the price tolerance of each other: two classes
      * of KLP AksjeGlobal Indeks are 2% apart. So taking the first candidate
      * that passes the price check, which is right for a share, can confirm the
-     * wrong class. Here every candidate is priced, the closest wins, and a
-     * second one that also fits sends the row to a person.
+     * wrong class. Nor does a single fit prove anything: Yahoo lists at most
+     * seven classes for a name, and not the same ones on every call, so the
+     * right one can be missing. The typed value cannot settle it either, since
+     * Yahoo's NAV is usually a trading day behind the bank's.
      *
      * @param isin        optional. When Yahoo knows it, the name is not used at
-     *                    all; when Yahoo does not, a match by name is only ever
-     *                    a suggestion.
+     *                    all.
      * @param expectedNav value over units, used to verify
      */
     public Resolution resolveFund(String isin, String name, String currency, BigDecimal expectedNav) {
@@ -200,10 +201,9 @@ public final class InstrumentResolver {
         }
         Resolution found = closestFund(
                 byName.stream().limit(MAX_FUND_CANDIDATES).toList(), name, currency, expected);
-        if (hasIsin && found.status() == Status.CONFIRMED) {
-            return found.forReview("Yahoo does not know this ISIN; matched by name only");
-        }
-        return found;
+        return found.status() != Status.CONFIRMED ? found : found.forReview(hasIsin
+                ? "Yahoo does not know this ISIN. This is the closest by name: " + found.name()
+                : "Closest by name: " + found.name() + ". Check the share class, or add the ISIN");
     }
 
     private static List<String> fundSymbols(List<YahooClient.Match> matches) {
@@ -244,8 +244,8 @@ public final class InstrumentResolver {
                 .map(found -> "%s (%.2f)".formatted(found.name(), found.livePrice()))
                 .toList();
         return best.status() == Status.CONFIRMED && !alsoFit.isEmpty()
-                ? best.forReview("Closest is " + best.name() + ", but the price also fits "
-                        + String.join(", ", alsoFit) + ". Add the ISIN, or pick the right one")
+                ? best.forReview("Closest: " + best.name() + ". The price also fits "
+                        + String.join(", ", alsoFit) + ". Check the share class, or add the ISIN")
                 : best;
     }
 
