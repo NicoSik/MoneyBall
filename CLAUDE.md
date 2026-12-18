@@ -1,13 +1,15 @@
-# Ticker
+# Moneyball
 
-A local stock app with two halves that never mix:
+A local personal finance app:
 
-- **Watchlists, charts and a paper portfolio** — US equities from Alpaca,
-  simulated trades only.
 - **Holdings** — real accounts from DNB, Nordnet and eToro, plus bank
   balances, valued in NOK. Prices from Yahoo (Oslo Børs, Stockholm, Norwegian
   funds), exchange rates from Norges Bank, eToro positions from its own API,
   bank balances through Enable Banking.
+- **Housing calculator** — what a home can cost under the Norwegian lending
+  rules, from the holdings plus typed-in income and debt.
+
+Paper trading moved to the separate Ticker repository; do not add it back.
 
 Java 17 + Javalin 7, PostgreSQL, a vanilla-JS front end with no build step.
 Single user, localhost only, no authentication.
@@ -19,8 +21,8 @@ read the one for the folder you are working in.
 ## Constraints
 
 - **No front-end framework and no bundler.** ES modules served straight from
-  `demo/src/main/resources/public`. One module per screen (`detail.js`,
-  `portfolio.js`, `holdings.js`); `app.js` is only the shell.
+  `demo/src/main/resources/public`. One module per screen (`holdings.js`,
+  `housing.js`); `app.js` is only the shell.
 - **No third-party scripts or fonts.** The page must work offline.
 - **Money is `BigDecimal`.** Anything stored, summed or shown as an amount is
   `BigDecimal`, rounded through `model/Money`. Market-data prices arrive as
@@ -31,7 +33,7 @@ read the one for the folder you are working in.
   Enable Banking `.pem`) live outside the repository; `.env` holds the path.
 - **Log through SLF4J** (`LoggerFactory.getLogger(X.class)`), never
   `System.out`.
-- **One package and client per external API** — `alpaca/`, `etoro/`,
+- **One package and client per external API** — `etoro/`,
   `enablebanking/`, `yahoo/`, `norgesbank/` — each derived from the shared `OkHttpClient` built in
   `App.java`.
 - **HTTP errors:** throw `BadRequest`, `NotFound` or a domain exception. Status
