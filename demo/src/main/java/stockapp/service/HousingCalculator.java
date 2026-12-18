@@ -5,6 +5,8 @@ import stockapp.model.Money;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -469,6 +471,26 @@ public final class HousingCalculator {
     private static Scenario scenario(String id, Core base, Core changed) {
         return new Scenario(id, Money.money(changed.k), Money.money(changed.g), changed.maxPrice.price(),
                 changed.maxPrice.price().subtract(base.maxPrice.price()));
+    }
+
+    // --- saving months -------------------------------------------------------
+
+    /**
+     * Whole months of saving left before the purchase, split at the job start:
+     * {@code [months without the job, months with it]}. Saving starts in the
+     * month after {@code today}, so the current month is never counted twice.
+     */
+    public static int[] savingMonths(LocalDate today, LocalDate jobStart, LocalDate purchase) {
+        LocalDate from = today.withDayOfMonth(1).plusMonths(1);
+        LocalDate job = jobStart.withDayOfMonth(1);
+        LocalDate end = purchase.withDayOfMonth(1);
+        int before = monthsBetween(from, job.isBefore(end) ? job : end);
+        int with = monthsBetween(job.isAfter(from) ? job : from, end);
+        return new int[] {before, with};
+    }
+
+    private static int monthsBetween(LocalDate from, LocalDate to) {
+        return (int) Math.max(0, ChronoUnit.MONTHS.between(from, to));
     }
 
     // --- formulas ------------------------------------------------------------

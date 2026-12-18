@@ -96,6 +96,26 @@ public final class Json {
         return value;
     }
 
+    /**
+     * Reads an optional decimal that may be zero but not negative, accepting a
+     * JSON number or a string. A missing or null field gives {@code fallback}.
+     */
+    public static BigDecimal optNonNegativeDecimal(JsonObject json, String field, BigDecimal fallback) {
+        if (!json.has(field) || json.get(field).isJsonNull()) {
+            return fallback;
+        }
+        BigDecimal value;
+        try {
+            value = new BigDecimal(json.get(field).getAsString().trim());
+        } catch (NumberFormatException | UnsupportedOperationException | IllegalStateException e) {
+            throw new BadRequest("\"" + field + "\" must be a number.");
+        }
+        if (value.signum() < 0) {
+            throw new BadRequest("\"" + field + "\" must not be negative.");
+        }
+        return value;
+    }
+
     /** Reads a field constrained to a fixed set, case-insensitively. */
     public static String requireOneOf(JsonObject json, String field, String... allowed) {
         String value = requireString(json, field).toUpperCase(Locale.ROOT);

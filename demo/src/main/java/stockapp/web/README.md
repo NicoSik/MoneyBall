@@ -8,8 +8,9 @@ endpoint is documented in `docs/API.md`.
 
 - **`Api`** — `register(routes)`: health, search, quotes, rail rows, charts, watchlists, the paper portfolio and alerts, ending with the JSON 404 catch-all.
 - **`AggregatorApi`** — `register(routes)`: holdings, history, file imports, fund entry, eToro sync, bank linking and sync, symbol lookup, and fixing a holding's match.
+- **`HousingApi`** — `register(routes)`: the housing calculator, `POST /api/housing/calculate`; `parse(body, holdings, today)` reads its body, with the holdings as the default funds.
 - **`ErrorHandlers`** — `register(routes)`: every exception to a status code and `{"error": …}`.
-- **`Json`** — `parseObject(body)`, `requireString`, `optString`, `requirePositiveDecimal`, `requireOneOf`; `write(value)` for responses.
+- **`Json`** — `parseObject(body)`, `requireString`, `optString`, `requirePositiveDecimal`, `optNonNegativeDecimal`, `requireOneOf`; `write(value)` for responses.
 - **`GsonMapper`** — makes Javalin's `ctx.json()` use Gson.
 - **`BadRequest`**, **`NotFound`** — throw these for 400 and 404.
 

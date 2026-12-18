@@ -270,4 +270,37 @@ class HousingCalculatorTest {
                 .build(), RATES);
         assertEquals(kr("1025000.00"), result.scenario("MORE_SAVING").equityAvailable());
     }
+
+    // --- saving months -------------------------------------------------------
+
+    @Test
+    void savingMonthsSplitAtTheJobStart() {
+        int[] months = HousingCalculator.savingMonths(
+                java.time.LocalDate.of(2026, 12, 18),
+                java.time.LocalDate.of(2027, 8, 1),
+                java.time.LocalDate.of(2028, 1, 1));
+        // January to July 2027 without the job, August to December with it
+        assertEquals(7, months[0]);
+        assertEquals(5, months[1]);
+    }
+
+    @Test
+    void savingMonthsWhenTheJobHasAlreadyStarted() {
+        int[] months = HousingCalculator.savingMonths(
+                java.time.LocalDate.of(2027, 9, 10),
+                java.time.LocalDate.of(2027, 8, 1),
+                java.time.LocalDate.of(2028, 1, 1));
+        assertEquals(0, months[0]);
+        assertEquals(3, months[1]);
+    }
+
+    @Test
+    void savingMonthsAreZeroWhenThePurchaseIsPast() {
+        int[] months = HousingCalculator.savingMonths(
+                java.time.LocalDate.of(2028, 3, 1),
+                java.time.LocalDate.of(2027, 8, 1),
+                java.time.LocalDate.of(2028, 1, 1));
+        assertEquals(0, months[0]);
+        assertEquals(0, months[1]);
+    }
 }
