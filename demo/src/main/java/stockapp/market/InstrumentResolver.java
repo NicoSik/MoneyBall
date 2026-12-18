@@ -4,9 +4,12 @@ import stockapp.yahoo.YahooClient;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Turns a line from a broker export into a priceable instrument.
@@ -71,6 +74,11 @@ public final class InstrumentResolver {
 
         public boolean usable() {
             return status == Status.CONFIRMED;
+        }
+
+        /** The same match, handed to a person instead of being accepted. */
+        Resolution forReview(String reason) {
+            return new Resolution(Status.NEEDS_REVIEW, symbol, name, currency, livePrice, expectedPrice, reason);
         }
     }
 
@@ -148,6 +156,97 @@ public final class InstrumentResolver {
 
         return new Resolution(Status.UNRESOLVED, null, name, currency, null, expected,
                 "No matching instrument found");
+    }
+
+    // ------------------------------------------------------------------ funds
+
+    /** How many fund candidates are priced: all that one Yahoo search returns. */
+    private static final int MAX_FUND_CANDIDATES = 10;
+
+    /** Whether a code is shaped like an ISIN. */
+    public static boolean isIsin(String code) {
+        return code != null && ISIN.matcher(code.trim().toUpperCase(Locale.ROOT)).matches();
+    }
+
+    /**
+     * Resolves a mutual fund, by its ISIN when there is one, else by name and
+     * NAV.
+     *
+     * <p>Kept apart from {@link #resolve} because a fund's share classes share
+     * a name and can lie within the price tolerance of each other: two classes
+     * of KLP AksjeGlobal Indeks are 2% apart. So taking the first candidate
+     * that passes the price check, which is right for a share, can confirm the
+     * wrong class. Here every candidate is priced, the closest wins, and a
+     * second one that also fits sends the row to a person.
+     *
+     * @param isin        optional. When Yahoo knows it, the name is not used at
+     *                    all; when Yahoo does not, a match by name is only ever
+     *                    a suggestion.
+     * @param expectedNav value over units, used to verify
+     */
+    public Resolution resolveFund(String isin, String name, String currency, BigDecimal expectedNav) {
+        Double expected = expectedNav == null ? null : expectedNav.doubleValue();
+        boolean hasIsin = isIsin(isin);
+        if (hasIsin) {
+            List<String> byIsin = fundSymbols(yahoo.search(isin.trim().toUpperCase(Locale.ROOT)));
+            if (!byIsin.isEmpty()) {
+                return closestFund(byIsin, name, currency, expected);
+            }
+        }
+
+        Set<String> byName = new LinkedHashSet<>();
+        for (String query : queriesFor(name)) {
+            byName.addAll(fundSymbols(yahoo.search(query)));
+        }
+        Resolution found = closestFund(
+                byName.stream().limit(MAX_FUND_CANDIDATES).toList(), name, currency, expected);
+        if (hasIsin && found.status() == Status.CONFIRMED) {
+            return found.forReview("Yahoo does not know this ISIN; matched by name only");
+        }
+        return found;
+    }
+
+    private static List<String> fundSymbols(List<YahooClient.Match> matches) {
+        return matches.stream()
+                .filter(match -> "MUTUALFUND".equalsIgnoreCase(match.quoteType())
+                        || "ETF".equalsIgnoreCase(match.quoteType()))
+                .map(YahooClient.Match::symbol)
+                .toList();
+    }
+
+    /** Prices every candidate and keeps the one whose NAV is closest. */
+    private Resolution closestFund(List<String> symbols, String name, String currency, Double expected) {
+        List<Resolution> inCurrency = new ArrayList<>();
+        Resolution otherCurrency = null;
+        for (String symbol : symbols) {
+            Resolution attempt = verify(symbol, currency, expected);
+            if (attempt.status() == Status.UNRESOLVED) {
+                continue;
+            }
+            if (currency == null || currency.isBlank() || attempt.currency().isBlank()
+                    || attempt.currency().equalsIgnoreCase(currency)) {
+                inCurrency.add(attempt);
+            } else if (otherCurrency == null) {
+                otherCurrency = attempt;
+            }
+        }
+        if (inCurrency.isEmpty()) {
+            return otherCurrency != null ? otherCurrency
+                    : new Resolution(Status.UNRESOLVED, null, name, currency, null, expected, "No matching fund found");
+        }
+        if (expected == null || expected == 0) {
+            return inCurrency.get(0);
+        }
+        inCurrency.sort(Comparator.comparingDouble(found -> Math.abs(found.livePrice() - expected)));
+        Resolution best = inCurrency.get(0);
+        List<String> alsoFit = inCurrency.stream().skip(1)
+                .filter(found -> found.status() == Status.CONFIRMED)
+                .map(found -> "%s (%.2f)".formatted(found.name(), found.livePrice()))
+                .toList();
+        return best.status() == Status.CONFIRMED && !alsoFit.isEmpty()
+                ? best.forReview("Closest is " + best.name() + ", but the price also fits "
+                        + String.join(", ", alsoFit) + ". Add the ISIN, or pick the right one")
+                : best;
     }
 
     /**
