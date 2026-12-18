@@ -109,7 +109,8 @@ public final class HoldingsHistorySync {
                         continue;
                     }
                     symbols.merge(holding.symbol(), need, HoldingsHistorySync::earlier);
-                    String currency = holding.currency() == null ? "" : holding.currency().toUpperCase(Locale.ROOT);
+                    String currency = holding.priceCurrency() == null
+                            ? "" : holding.priceCurrency().toUpperCase(Locale.ROOT);
                     if (!currency.isBlank() && !currency.equals("NOK")) {
                         currencies.merge(currency, need, HoldingsHistorySync::earlier);
                     }

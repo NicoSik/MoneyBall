@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
 
 /**
  * Turns a line from a broker export into a priceable instrument.
@@ -46,9 +47,12 @@ public final class InstrumentResolver {
     private static final double PRICE_TOLERANCE = 0.06;
 
     private final YahooClient yahoo;
+    private final BiFunction<BigDecimal, String, BigDecimal> toNok;
 
-    public InstrumentResolver(YahooClient yahoo) {
+    /** @param toNok an amount in a currency as NOK, or null when no rate is known */
+    public InstrumentResolver(YahooClient yahoo, BiFunction<BigDecimal, String, BigDecimal> toNok) {
         this.yahoo = yahoo;
+        this.toNok = toNok;
     }
 
     public enum Status {
@@ -183,6 +187,8 @@ public final class InstrumentResolver {
      *
      * @param isin        optional. When Yahoo knows it, the name is not used at
      *                    all.
+     * @param currency    what {@code expectedNav} is in. The fund itself may be
+     *                    priced in another; both are compared in NOK.
      * @param expectedNav value over units, used to verify
      */
     public Resolution resolveFund(String isin, String name, String currency, BigDecimal expectedNav) {
@@ -214,39 +220,71 @@ public final class InstrumentResolver {
                 .toList();
     }
 
-    /** Prices every candidate and keeps the one whose NAV is closest. */
+    /** A priced candidate, with its NAV in NOK so that currencies compare. */
+    private record FundCandidate(Resolution match, Double navNok) {
+
+        double distance(double expectedNok) {
+            return navNok == null ? Double.MAX_VALUE : Math.abs(navNok - expectedNok);
+        }
+    }
+
+    /** Prices every candidate and keeps the one whose NAV is closest, in NOK. */
     private Resolution closestFund(List<String> symbols, String name, String currency, Double expected) {
-        List<Resolution> inCurrency = new ArrayList<>();
-        Resolution otherCurrency = null;
+        Double expectedNok = expected == null || expected == 0 ? null : toNok(expected, currency);
+        List<FundCandidate> candidates = new ArrayList<>();
         for (String symbol : symbols) {
-            Resolution attempt = verify(symbol, currency, expected);
-            if (attempt.status() == Status.UNRESOLVED) {
-                continue;
-            }
-            if (currency == null || currency.isBlank() || attempt.currency().isBlank()
-                    || attempt.currency().equalsIgnoreCase(currency)) {
-                inCurrency.add(attempt);
-            } else if (otherCurrency == null) {
-                otherCurrency = attempt;
-            }
+            yahoo.quote(symbol).ifPresent(quote -> candidates.add(fundCandidate(quote, expected, expectedNok)));
         }
-        if (inCurrency.isEmpty()) {
-            return otherCurrency != null ? otherCurrency
-                    : new Resolution(Status.UNRESOLVED, null, name, currency, null, expected, "No matching fund found");
+        if (candidates.isEmpty()) {
+            return new Resolution(Status.UNRESOLVED, null, name, currency, null, expected, "No matching fund found");
         }
-        if (expected == null || expected == 0) {
-            return inCurrency.get(0);
+        if (expectedNok == null) {
+            return candidates.get(0).match();
         }
-        inCurrency.sort(Comparator.comparingDouble(found -> Math.abs(found.livePrice() - expected)));
-        Resolution best = inCurrency.get(0);
-        List<String> alsoFit = inCurrency.stream().skip(1)
+        candidates.sort(Comparator.comparingDouble(candidate -> candidate.distance(expectedNok)));
+        Resolution best = candidates.get(0).match();
+        List<String> alsoFit = candidates.stream().skip(1)
+                .map(FundCandidate::match)
                 .filter(found -> found.status() == Status.CONFIRMED)
-                .map(found -> "%s (%.2f)".formatted(found.name(), found.livePrice()))
+                .map(found -> "%s (%.2f %s)".formatted(found.name(), found.livePrice(), found.currency()))
                 .toList();
         return best.status() == Status.CONFIRMED && !alsoFit.isEmpty()
                 ? best.forReview("Closest: " + best.name() + ". The price also fits "
                         + String.join(", ", alsoFit) + ". Check the share class, or add the ISIN")
                 : best;
+    }
+
+    /**
+     * Checks one fund's NAV against the broker's. Unlike a share's listing, a
+     * fund in another currency is not refused for it: banks sell euro and
+     * dollar funds and state their value in NOK.
+     */
+    private FundCandidate fundCandidate(YahooClient.Quote quote, Double expected, Double expectedNok) {
+        Double navNok = quote.currency().isBlank() ? null : toNok(quote.price(), quote.currency());
+        String problem = null;
+        if (navNok == null) {
+            problem = "No exchange rate for " + quote.currency() + ", so the price cannot be checked";
+        } else if (expectedNok == null) {
+            problem = "No price in the export to verify against";
+        } else {
+            double drift = Math.abs(navNok - expectedNok) / expectedNok;
+            if (drift > PRICE_TOLERANCE) {
+                problem = "Price differs by %.0f%% - stale value, wrong units, or wrong share class"
+                        .formatted(drift * 100);
+            }
+        }
+        return new FundCandidate(new Resolution(problem == null ? Status.CONFIRMED : Status.NEEDS_REVIEW,
+                quote.symbol(), quote.name(), quote.currency(), quote.price(), expected, problem), navNok);
+    }
+
+    private Double toNok(double amount, String currency) {
+        BigDecimal nok = toNok.apply(BigDecimal.valueOf(amount), currency);
+        return nok == null ? null : nok.doubleValue();
+    }
+
+    /** Whether a price in this currency can be turned into NOK. */
+    public boolean convertible(String currency) {
+        return toNok.apply(BigDecimal.ONE, currency) != null;
     }
 
     /**

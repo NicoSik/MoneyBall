@@ -96,6 +96,9 @@ public final class Valuation {
      * @param pricedOn  the date of the live price, or of the broker's value when
      *                  that is older than its account's import; null when there
      *                  is no such date. A fund's NAV is usually days old.
+     * @param priceCurrency the currency of {@code price}. It differs from
+     *                  {@code currency}, which the cost is in, only for a fund
+     *                  entered in NOK and priced in another currency.
      */
     public record ValuedHolding(int instrumentId,
                                 String symbol,
@@ -117,13 +120,14 @@ public final class Valuation {
                                 BigDecimal leverage,
                                 String direction,
                                 String isin,
-                                LocalDate pricedOn) {
+                                LocalDate pricedOn,
+                                String priceCurrency) {
 
         /** The same holding with its share of the portfolio filled in. */
         ValuedHolding withWeight(BigDecimal weight) {
             return new ValuedHolding(instrumentId, symbol, name, kind, currency, quantity, avgCost, price, valueNok,
                     costBasisNok, gainNok, gainPercent, weight, dayChangeNok, dayChangePercent,
-                    live, accountName, leverage, direction, isin, pricedOn);
+                    live, accountName, leverage, direction, isin, pricedOn, priceCurrency);
         }
     }
 
@@ -509,10 +513,12 @@ public final class Valuation {
             YahooClient.Quote quote = prices.quote(stored.symbol());
             if (quote != null) {
                 BigDecimal livePrice = BigDecimal.valueOf(quote.price());
-                BigDecimal nokPrice = fx.toNok(livePrice, stored.currency());
-                if (nokPrice != null) {
+                // Multiplied before converting: the conversion rounds to øre,
+                // which on a low price is a large part of it.
+                BigDecimal liveNok = fx.toNok(livePrice.multiply(stored.quantity()), stored.priceCurrency());
+                if (liveNok != null) {
                     price = livePrice;
-                    valueNok = money(nokPrice.multiply(stored.quantity()));
+                    valueNok = money(liveNok);
                     live = true;
                     pricedOn = osloDate(quote.asOf());
                     boolean oldNav = "FUND".equals(stored.kind()) && !today.equals(pricedOn);
@@ -522,9 +528,10 @@ public final class Valuation {
                     // treated as no movement, which would read as a flat day.
                     if (!oldNav && quote.previousClose() != null && quote.previousClose() > 0) {
                         BigDecimal previous = fx.toNok(
-                                BigDecimal.valueOf(quote.previousClose()), stored.currency());
+                                BigDecimal.valueOf(quote.previousClose()).multiply(stored.quantity()),
+                                stored.priceCurrency());
                         if (previous != null) {
-                            BigDecimal was = money(previous.multiply(stored.quantity()));
+                            BigDecimal was = money(previous);
                             dayChange = money(valueNok.subtract(was));
                             dayChangePercent = percent(dayChange, was);
                         }
@@ -559,7 +566,8 @@ public final class Valuation {
                 stored.leverage(),
                 stored.direction(),
                 stored.isin(),
-                pricedOn);
+                pricedOn,
+                stored.priceCurrency());
     }
 
     /** The day in Norway of a quote's timestamp; null when it has none. */

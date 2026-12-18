@@ -70,7 +70,7 @@ public final class App {
         ClosingPriceRepo closingPrices = new ClosingPriceRepo(db);
         YahooClient yahoo = new YahooClient(http);
         FxService fxService = new FxService(new NorgesBankClient(http), fxRepo);
-        InstrumentResolver resolver = new InstrumentResolver(yahoo);
+        InstrumentResolver resolver = new InstrumentResolver(yahoo, fxService::toNok);
         ImportService importService = new ImportService(accountRepo, instrumentRepo, resolver);
         ValuationService valuation = new ValuationService(accountRepo, closingPrices, yahoo, fxService);
         // Fills in the closes and rates the value history is computed from.

@@ -50,7 +50,17 @@ class FundResolutionTest {
                 return new Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                         .code(200).message("OK")
                         .body(ResponseBody.create(json, MediaType.get("application/json"))).build();
-            }).build()));
+            }).build()), FundResolutionTest::toNok);
+
+    /** 1 EUR = 11 NOK, 1 DKK = 1.5 NOK; no other rate is known. */
+    private static BigDecimal toNok(BigDecimal amount, String currency) {
+        return switch (currency) {
+            case "NOK" -> amount;
+            case "EUR" -> amount.multiply(new BigDecimal("11"));
+            case "DKK" -> amount.multiply(new BigDecimal("1.5"));
+            default -> null;
+        };
+    }
 
     private void fund(String query, String symbol, String name, String currency, double nav) {
         searches.computeIfAbsent(query, key -> new ArrayList<>()).add(symbol);
@@ -138,5 +148,41 @@ class FundResolutionTest {
         assertTrue(InstrumentResolver.isIsin(" no0010582984 "));
         assertFalse(InstrumentResolver.isIsin("NO001058298"));
         assertFalse(InstrumentResolver.isIsin(null));
+    }
+
+    // --- funds priced in another currency -------------------------------------
+
+    private static final String EURO_ISIN = "LU0261952682";
+
+    @Test
+    void aEuroFundIsProvenByItsNavConvertedToNok() {
+        fund(EURO_ISIN, "0PEUR.F", "Euro 50 A-Acc", "EUR", 28.11);
+        Resolution found = resolver.resolveFund(EURO_ISIN, "Euro 50", "NOK", nav("309.21"));
+        assertEquals(Status.CONFIRMED, found.status());
+        assertEquals("EUR", found.currency(), "the price is in euro, and must be stored as such");
+        assertEquals(28.11, found.livePrice());
+    }
+
+    @Test
+    void aNavThatOnlyMatchesUnconvertedIsNotProof() {
+        fund(EURO_ISIN, "0PEUR.F", "Euro 50 A-Acc", "EUR", 28.11);
+        assertEquals(Status.NEEDS_REVIEW,
+                resolver.resolveFund(EURO_ISIN, "Euro 50", "NOK", nav("28.11")).status());
+    }
+
+    @Test
+    void aFundWithoutAnExchangeRateIsNotConfirmed() {
+        fund(EURO_ISIN, "0PJPY.T", "Yen class", "JPY", 100.0);
+        Resolution found = resolver.resolveFund(EURO_ISIN, "Yen", "NOK", nav("100"));
+        assertEquals(Status.NEEDS_REVIEW, found.status());
+        assertTrue(found.note().contains("JPY"), found.note());
+    }
+
+    @Test
+    void aEuroFundFoundByNameIsStillOnlyASuggestion() {
+        fund("Euro", "0PEUR.F", "Euro 50 A-Acc", "EUR", 28.11);
+        Resolution found = resolver.resolveFund(null, "Euro", "NOK", nav("309.21"));
+        assertEquals(Status.NEEDS_REVIEW, found.status());
+        assertEquals("0PEUR.F", found.symbol());
     }
 }

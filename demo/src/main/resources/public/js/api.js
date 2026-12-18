@@ -78,7 +78,8 @@ export const api = {
     /** Funds are typed in, then confirmed and committed like any import. */
     previewFunds: (accountName, broker, funds) =>
         post('/api/holdings/funds/preview', { accountName, broker, funds }),
-    lookupInstrument: (q, currency) => request(`/api/holdings/lookup${query({ q, currency })}`),
+    lookupInstrument: (q, currency, fund) => request(`/api/holdings/lookup${
+        query(fund ? { q, currency, fund: true } : { q, currency })}`),
     /** Gives a holding that is not priced live the symbol picked for it. */
     fixMatch: (accountId, instrumentId, symbol) =>
         post(`/api/holdings/accounts/${encodeURIComponent(accountId)}/instruments/${

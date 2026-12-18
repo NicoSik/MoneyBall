@@ -150,6 +150,10 @@ public final class InstrumentRepo {
      * symbol. Only a settled match has a symbol; without one the fund is kept
      * at the value it was entered with, and nothing already settled is undone.
      *
+     * <p>{@code currency} is the one the fund is priced in, which need not be
+     * the NOK its value is entered in. Without a symbol it is only a guess, so
+     * a currency already stored is kept.
+     *
      * <p>A symbol already stored under another ISIN is left alone and a new row
      * is added, since two ISINs are two share classes.
      */
@@ -178,7 +182,8 @@ public final class InstrumentRepo {
             ps.setString(1, isin);
             ps.setString(2, symbol);
             ps.setString(3, name);
-            ps.setString(4, currency);
+            ps.setString(4, symbol == null
+                    ? existing.map(Instrument::currency).orElse(currency) : currency);
             ps.setBoolean(5, symbol != null);
             ps.setBoolean(6, verified);
             if (existing.isPresent()) {

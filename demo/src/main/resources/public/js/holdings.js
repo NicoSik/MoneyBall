@@ -669,7 +669,7 @@ function holdingRow(holding) {
         <td class="note">${escapeHtml(holding.accountName)}</td>
         <td class="num">${fmt.shares(holding.quantity)}</td>
         <td class="num">${holding.price !== null && holding.price !== undefined
-            ? `${Number(holding.price).toFixed(2)} ${escapeHtml(holding.currency || '')}` : fmt.EMPTY}</td>
+            ? `${Number(holding.price).toFixed(2)} ${escapeHtml(holding.priceCurrency || holding.currency || '')}` : fmt.EMPTY}</td>
         <td class="num">${kr(holding.valueNok, true)}</td>
         <td class="num ${fmt.direction(holding.dayChangeNok)}">${
             holding.dayChangeNok !== null && holding.dayChangeNok !== undefined
@@ -960,6 +960,7 @@ function setRefreshIndicator(active) {
 const FUND_ACCOUNTS = [
     { name: 'DNB Fond', broker: 'DNB' },
     { name: 'Nordnet Fond', broker: 'NORDNET' },
+    { name: 'SpareBank 1 Fond', broker: 'SPAREBANK1' },
 ];
 
 /** Which fund account the dialog is editing. */
@@ -980,6 +981,9 @@ function openFixMatch(main, accountId, instrumentId) {
     if (!holding || !backdrop) return;
 
     const filePrice = impliedPrice(holding);
+    // A fund may be priced in any currency; a share only in its own.
+    const isFund = holding.kind === 'FUND';
+    const market = isFund ? '' : (holding.currency || '');
     backdrop.hidden = false;
     document.addEventListener('keydown', escapeToClose);
     setHtml(qs('#h-import-body'), `
@@ -990,7 +994,7 @@ function openFixMatch(main, accountId, instrumentId) {
             filePrice ? ` · about ${filePrice.toFixed(2)} ${escapeHtml(holding.currency)} each in the file` : ''}.
             Pick its listing and it is priced live from now on, and the next import knows it.</p>
         <label class="note" for="h-fix-input" style="display:block;margin-top:var(--space-4)">
-            Search${holding.currency ? ` ${escapeHtml(holding.currency)} listings` : ''}</label>
+            Search${market ? ` ${escapeHtml(market)} listings` : ''}</label>
         <input type="search" id="h-fix-input" autocomplete="off" value="${escapeHtml(holding.name)}"
                style="width:100%;margin-top:var(--space-2);background:transparent;border:1px solid var(--border);
                       border-radius:var(--radius-sm);padding:var(--space-2)">
@@ -1014,17 +1018,17 @@ function openFixMatch(main, accountId, instrumentId) {
         const ticket = ++latest;
         results.textContent = 'Searching…';
         try {
-            const found = await api.lookupInstrument(term, holding.currency);
+            const found = await api.lookupInstrument(term, holding.currency, isFund);
             if (ticket !== latest) return;  // a newer search has taken over
             // The server refuses another currency's listing, since the price
             // would be converted from the wrong one; US listings have no
             // suffix to filter by, so they are filtered here instead.
-            const matches = found.filter((match) => !match.currency || !holding.currency
-                || match.currency.toUpperCase() === holding.currency.toUpperCase());
+            const matches = found.filter((match) => !match.currency || !market
+                || match.currency.toUpperCase() === market.toUpperCase());
             setHtml(results, matches.length
-                ? matches.map((match) => fixCandidate(match, filePrice)).join('')
+                ? matches.map((match) => fixCandidate(match, sameCurrency(match, holding) ? filePrice : null)).join('')
                 : `<span class="note">Nothing found${
-                    holding.currency ? ` on a ${escapeHtml(holding.currency)} market` : ''}.</span>`);
+                    market ? ` on a ${escapeHtml(market)} market` : ''}.</span>`);
         } catch (error) {
             if (ticket === latest) setHtml(results, `<span class="note">${escapeHtml(error.message)}</span>`);
         }
@@ -1074,6 +1078,11 @@ function impliedPrice(holding) {
     const rate = currency === 'NOK' ? 1 : Number(shown?.fxRates?.[currency]);
     if (!(quantity > 0) || !(value > 0) || !(rate > 0)) return null;
     return value / quantity / rate;
+}
+
+/** Whether a search result's price can be compared with the holding's own. */
+function sameCurrency(match, holding) {
+    return (match.currency || '').toUpperCase() === (holding.currency || 'NOK').toUpperCase();
 }
 
 /** One search result, with how far its price is from the file's. */
@@ -1219,7 +1228,8 @@ function renderFundForm(rows) {
         row.saved = {
             units: row.units,
             valueNok: row.valueNok,
-            price: h.live ? h.price : null,
+            // In NOK, since the fund itself may be priced in another currency.
+            navNok: h.live && Number(h.quantity) > 0 ? Number(h.valueNok) / Number(h.quantity) : null,
             asOf: h.pricedOn ?? accountAsOf(fundAccount),
         };
         return row;
@@ -1325,8 +1335,8 @@ function fundToSend({ saved, ...row }) {
     if (!saved || row.valueNok !== saved.valueNok) return row;
     if (row.units === saved.units) return { ...row, valueAsOf: saved.asOf };
     const units = Number(row.units.replace(/\s/g, '').replace(',', '.'));
-    return saved.price && units > 0
-        ? { ...row, valueNok: (units * Number(saved.price)).toFixed(2), valueAsOf: saved.asOf }
+    return saved.navNok && units > 0
+        ? { ...row, valueNok: (units * saved.navNok).toFixed(2), valueAsOf: saved.asOf }
         : row;
 }
 
@@ -1527,7 +1537,7 @@ function previewRow(row) {
             <td colspan="7" style="background:var(--surface)">
                 <label class="field" style="margin:0">
                     <span class="field__label">Search for the right instrument
-                        ${row.currency ? `(${escapeHtml(row.currency)} listings)` : ''}</span>
+                        ${row.currency && !row.fund ? `(${escapeHtml(row.currency)} listings)` : ''}</span>
                     <input class="input" id="h-search-input" type="text" autocomplete="off"
                            placeholder="Ticker or company name, e.g. LIDR"
                            value="${escapeHtml(row.name || '')}">
@@ -1547,7 +1557,8 @@ function previewRow(row) {
             ${!chosen && row.note ? `<div class="note" style="white-space:normal;min-width:12rem;max-width:18rem">${
                 escapeHtml(row.note)}</div>` : ''}</td>
         <td class="num">${row.livePrice !== null && row.livePrice !== undefined
-            ? Number(row.livePrice).toFixed(2) : fmt.EMPTY}</td>
+            ? `${Number(row.livePrice).toFixed(2)}${row.fund && row.priceCurrency
+                ? ` ${escapeHtml(row.priceCurrency)}` : ''}` : fmt.EMPTY}</td>
         <td><span class="side-chip" data-side="${tone}">${label}</span></td>
         <td style="white-space:nowrap">${actions}</td>
     </tr>${searchPanel}`;
@@ -1609,11 +1620,11 @@ async function runSearch() {
     results.textContent = 'Searching…';
 
     try {
-        const matches = await api.lookupInstrument(query, row?.currency);
+        const matches = await api.lookupInstrument(query, row?.currency, row?.fund);
         if (fixingRow === null) return;
         if (!matches.length) {
             results.innerHTML = `<span class="note">Nothing found${
-                row?.currency ? ` on a ${escapeHtml(row.currency)} market` : ''}.</span>`;
+                row?.currency && !row.fund ? ` on a ${escapeHtml(row.currency)} market` : ''}.</span>`;
             return;
         }
         results.innerHTML = matches.map((match) => `

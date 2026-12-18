@@ -69,6 +69,8 @@ public final class ImportService {
      * @param fund       true for a mutual fund, which is filed in
      *                   {@link Preview#fundAccountName}
      * @param valueAsOf  the date the value is from, null for the preview's own
+     * @param priceCurrency the currency of the match's price, which for a fund
+     *                   may differ from {@code currency}
      */
     public record PreviewRow(int index,
                              String name,
@@ -86,7 +88,8 @@ public final class ImportService {
                              String note,
                              boolean knownAlias,
                              boolean fund,
-                             LocalDate valueAsOf) {
+                             LocalDate valueAsOf,
+                             String priceCurrency) {
     }
 
     /**
@@ -212,7 +215,8 @@ public final class ImportService {
                 rows.add(new PreviewRow(i, holding.name(), holding.ticker(), holding.isin(), holding.currency(),
                         holding.quantity(), holding.avgCost(), holding.lastPrice(), holding.valueNok(),
                         "CONFIRMED", known.get().symbol(), known.get().name(), null,
-                        "Previously mapped", true, holding.fund(), holding.valueAsOf()));
+                        "Previously mapped", true, holding.fund(), holding.valueAsOf(),
+                        known.get().currency()));
                 confirmed++;
                 continue;
             }
@@ -230,7 +234,8 @@ public final class ImportService {
             rows.add(new PreviewRow(i, holding.name(), holding.ticker(), holding.isin(), holding.currency(),
                     holding.quantity(), holding.avgCost(), holding.lastPrice(), holding.valueNok(),
                     resolution.status().name(), resolution.symbol(), resolution.name(),
-                    resolution.livePrice(), resolution.note(), false, holding.fund(), holding.valueAsOf()));
+                    resolution.livePrice(), resolution.note(), false, holding.fund(), holding.valueAsOf(),
+                    resolution.currency()));
         }
 
         // Typed funds name their own account and are always sent complete, so
@@ -329,8 +334,20 @@ public final class ImportService {
             // rejected, so it must not be carried over onto the corrected
             // symbol. Ask what the chosen symbol actually is instead.
             String name = row.resolvedName() != null ? row.resolvedName() : row.name();
+            String priceCurrency = row.priceCurrency();
             if (overridden) {
-                name = resolver.describe(symbol)
+                Optional<YahooClient.Quote> picked = resolver.describe(symbol);
+                if (row.fund() && priceable) {
+                    if (picked.isEmpty()) {
+                        throw new ImportException("No price for " + symbol + ".");
+                    }
+                    priceCurrency = picked.get().currency();
+                    String refusal = fundRefusal(picked.get(), resolver.convertible(priceCurrency));
+                    if (refusal != null) {
+                        throw new ImportException(refusal);
+                    }
+                }
+                name = picked
                         .map(quote -> quote.name())
                         .filter(found -> found != null && !found.isBlank())
                         .orElse(row.name());
@@ -341,7 +358,8 @@ public final class ImportService {
             // one would then be priced as that class.
             InstrumentRepo.Instrument instrument = row.fund()
                     ? instruments.upsertFund(row.isin(), verified && priceable ? symbol : null,
-                            verified ? name : row.name(), row.currency(), verified && priceable)
+                            verified ? name : row.name(),
+                            verified && priceable ? priceCurrency : row.currency(), verified && priceable)
                     : instruments.upsert(
                             priceable ? symbol : null,
                             name,
@@ -430,7 +448,7 @@ public final class ImportService {
      *
      * @throws ImportException when the account is synced rather than imported,
      *         the holding is not in its latest snapshot, or the symbol has no
-     *         price in the holding's currency
+     *         price in the holding's currency, or for a fund no exchange rate
      */
     public Fixed fixMatch(int accountId, int instrumentId, String symbol) {
         AccountRepo.Account account = accounts.findAccount(accountId)
@@ -451,15 +469,17 @@ public final class ImportService {
         YahooClient.Quote quote = resolver.describe(symbol)
                 .orElseThrow(() -> new ImportException("No price for " + (symbol == null ? "" : symbol.trim())
                         + ". Check the symbol, with its exchange suffix (EQNR.OL, VOLV-B.ST)."));
-        String refusal = currencyRefusal(holding.currency(), quote);
+        boolean fund = "FUND".equals(current.kind());
+        String refusal = fund ? fundRefusal(quote, resolver.convertible(quote.currency()))
+                : currencyRefusal(holding.currency(), quote);
         if (refusal != null) {
             throw new ImportException(refusal);
         }
 
         String name = quote.name() != null && !quote.name().isBlank() ? quote.name() : holding.name();
         // Picked by hand, so verified - exactly as on the preview screen.
-        InstrumentRepo.Instrument chosen = "FUND".equals(current.kind())
-                ? instruments.upsertFund(current.isin(), quote.symbol(), name, holding.currency(), true)
+        InstrumentRepo.Instrument chosen = fund
+                ? instruments.upsertFund(current.isin(), quote.symbol(), name, quote.currency(), true)
                 : instruments.upsert(quote.symbol(), name, holding.currency(),
                         "OTHER".equals(current.kind()) ? "STOCK" : current.kind(), "YAHOO", true);
         int moved = chosen.id() == current.id()
@@ -495,6 +515,18 @@ public final class ImportService {
         }
         return quote.symbol() + " trades in " + quote.currency() + ", but this holding is in "
                 + holdingCurrency + ". Pick the listing that trades in " + holdingCurrency + ".";
+    }
+
+    /**
+     * Why a quote cannot price a fund, or null when it can. A fund may be
+     * priced in any currency that can be converted to NOK.
+     */
+    static String fundRefusal(YahooClient.Quote quote, boolean convertible) {
+        if (quote.currency() == null || quote.currency().isBlank()) {
+            return "Yahoo does not say which currency " + quote.symbol() + " is priced in.";
+        }
+        return convertible ? null
+                : quote.symbol() + " is priced in " + quote.currency() + ", and there is no exchange rate for it.";
     }
 
     /**
