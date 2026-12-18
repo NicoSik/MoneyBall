@@ -57,10 +57,10 @@ in the table rather than shown as though they were ordinary stock.
 - **Live pricing where it exists.** Shares, ETFs and Norwegian mutual funds
   are priced from Yahoo in their own currency — Oslo Børs, Stockholm and US
   listings alike. Norges Bank supplies the NOK rates.
-- **Funds are entered once, then priced live.** Neither export lists mutual
-  funds, so you type each one in — name, units, value, and an ISIN if you have
-  it. Units and value give the NAV, which is what picks the right share class
-  out of the half-dozen a fund search returns.
+- **Funds are entered once, then priced live.** The saved exports list no
+  mutual funds, so you type each one in with its ISIN, units and value. The ISIN
+  names the exact share class; without it, the closest fund by name is suggested
+  and you confirm it. The NAV's date is shown, since it is usually a day or two old.
 - **Honest where it isn't.** Anything without a verified symbol carries the
   value your broker last reported, stamped with its date. The total says so:
   *"412 500 kr — 99.9% priced live, 600 kr as of 14 Aug"*.

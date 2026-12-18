@@ -21,6 +21,7 @@ startup, each in its own transaction, and records them in `schema_migration`.
 | `V012__bank_links` | `bank_link`, `bank_link_account`: bank consents through Enable Banking and their accounts |
 | `V013__holding_label` | `holding.label`: the ISIN, ticker or name an imported row came in under, so a match fixed later is remembered for the next import |
 | `V014__bank_account_product` | `bank_link_account.product`: the bank's product name (Brukskonto), so accounts named after their holder can be told apart |
+| `V015__holding_value_date` | `holding.value_as_of`: the date of a value older than its snapshot, so a typed fund left alone does not look new |
 
 ## Adding one
 

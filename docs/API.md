@@ -44,7 +44,8 @@ imported holdings, valued in NOK.
                  "kind": "STOCK", "currency": "NOK", "quantity": 120,
                  "avgCost": null, "price": 300.25, "valueNok": 36030.00,
                  "costBasisNok": null, "gainNok": null, "gainPercent": null,
-                 "weight": 9.94, "live": true, "accountName": "DNB", "instrumentId": 42 }],
+                 "weight": 9.94, "live": true, "accountName": "DNB", "instrumentId": 42,
+                 "isin": null, "pricedOn": "2026-08-14" }],
   "cash": [{ "name": "Brukskonto", "kind": "OTHER", "currency": "NOK",
              "quantity": 50000.00, "valueNok": 50000.00, "weight": null,
              "live": false, "accountName": "DNB (bank)" }],
@@ -53,6 +54,9 @@ imported holdings, valued in NOK.
 
 `live` is the field that matters: true means the value was computed from a
 current price, false means it is the value the broker reported at import.
+`pricedOn` is the date of the live price, or of a reported value older than its
+account. A fund (`kind: "FUND"`) has a day change only when its NAV is dated
+today, and is the only kind that has an `isin`.
 `avgCost` and everything derived from it are null for DNB holdings, which
 report cost basis only at portfolio level.
 
@@ -92,35 +96,42 @@ writing anything.
              "valueNok": 3969.00, "status": "NEEDS_REVIEW", "symbol": "AEYE",
              "resolvedName": "AudioEye, Inc.", "livePrice": 12.60,
              "note": "Price differs by 500% — possible split, stale export, or wrong instrument",
-             "knownAlias": false }] }
+             "knownAlias": false, "fund": false, "valueAsOf": null }],
+  "fundAccountName": "Nordnet Fond", "dropped": [] }
 ```
 
 `status` is `CONFIRMED`, `NEEDS_REVIEW` or `UNRESOLVED`. A preview expires after
 30 minutes. 422 with an explanation for an unrecognised or unreconcilable file.
 
 ### `POST /api/holdings/funds/preview`
-Hand-entered mutual funds, which neither broker's export lists. Returns the same
+Hand-entered mutual funds, which brokers' exports usually leave out. Returns the same
 preview as a file import, so funds are confirmed, re-mapped and committed through
 `/api/holdings/import/commit` like anything else.
 
 ```json
 { "accountName": "DNB Fond", "broker": "DNB",
   "funds": [{ "name": "DNB Global Indeks A", "isin": null,
-              "units": 120.5, "valueNok": 45000, "costBasisNok": 38000 }] }
+              "units": 120.5, "valueNok": 45000, "costBasisNok": 38000,
+              "valueAsOf": null }] }
 ```
 
 Send the **whole account** every time, not just a new fund: a commit replaces the
 account's snapshot, so a single fund would replace everything else in it.
 
-`isin` and `costBasisNok` are optional. `units` is what lets a fund be priced
-live — value over units is the NAV, and the NAV is what tells a fund's share
-classes apart. Without it the fund is carried at the value given. Numbers may be
-sent as strings, with a comma as the decimal separator.
+`isin`, `costBasisNok` and `valueAsOf` are optional; `name`, `units` and
+`valueNok` are required. Only an `isin` confirms a fund. Without one the row
+comes back as `NEEDS_REVIEW`, suggesting the fund by that name whose NAV is
+closest to value ÷ units. `valueAsOf` is the date the value is from, null for
+today. Numbers may be sent as strings, with a comma as the decimal separator.
 
 ### `POST /api/holdings/import/commit`
 ```json
 { "previewId": "98cf1e9d-…", "overrides": { "5": "LIDR" }, "skip": [7] }
 ```
+Rows with `fund: true` are written to `fundAccountName` and the rest to
+`accountName`; an account with no rows is not touched. `dropped` in the preview
+names the funds held there that the file leaves out, which a commit removes.
+
 `overrides` maps a row index to a symbol the user chose by hand; `skip` leaves
 rows out entirely. Both may be empty. Returns the result plus a fresh valuation.
 

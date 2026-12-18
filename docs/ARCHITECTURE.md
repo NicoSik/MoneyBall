@@ -107,14 +107,22 @@ things make it safe:
 3. **The export's own price is the proof.** If the resolved symbol's live price
    disagrees with the broker's, the match is refused and handed to a human.
 
-**Funds are the hard case.** Neither broker's export lists them, so they are
-entered by hand into their own accounts ("DNB Fond", "Nordnet Fond") — kept
-apart because an import replaces its account's whole snapshot, and a fund filed
-under "DNB" would vanish at the next DNB import. A search for "DNB Global
-Indeks" returns six share classes across two domiciles, scoring within a point
-of each other. Units and value settle it: their quotient is the NAV, the classes
-are nowhere near each other, and the same price check picks the right one. An
-ISIN, when the user has one, is exact and skips the search.
+**Funds are the hard case**, so they resolve apart from shares, in
+`InstrumentResolver.resolveFund`. Nordnet's export has no funds and DNB's fund
+sheets may be empty, so they are entered by hand into their own accounts ("DNB
+Fond", "Nordnet Fond"). Fund rows in a DNB file go there too, because an import
+replaces its account's whole snapshot and a shares-only file would remove them.
+
+Only an ISIN confirms a fund. Share classes share a name and can be 2% apart,
+and Yahoo's search returns at most seven of them, not the same ones every time.
+So the class that fits the typed NAV may be a neighbour of one Yahoo left out. A
+match by name is therefore the closest NAV, suggested for a person to accept.
+The ISIN is kept on the instrument, for funds only: a share's ISIN covers
+listings in several currencies, so it does not name one price.
+
+Yahoo's NAVs match Nordnet's for the same date but arrive about a trading day
+later (checked December 2026). A fund's move counts as today's only when its NAV
+is dated today, and the table shows the NAV's date.
 
 Only a settled mapping is remembered as an alias. It is stored under the
 row's strongest label — ISIN, else ticker, else name — and looked up under all

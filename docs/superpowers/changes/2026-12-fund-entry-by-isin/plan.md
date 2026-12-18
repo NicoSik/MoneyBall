@@ -53,9 +53,9 @@ Tests, through a real `YahooClient` whose OkHttp interceptor returns canned JSON
 - A DKK class at the same number is never chosen. Nothing found: unresolved.
 
 **Steps:**
-- [ ] Write the tests; see them fail to compile.
-- [ ] Implement; run `./mvnw -q test -Dtest='FundResolutionTest,InstrumentResolverTest'`; see it pass.
-- [ ] Update the README. Commit.
+- [x] Write the tests; see them fail to compile.
+- [x] Implement; run `./mvnw -q test -Dtest='FundResolutionTest,InstrumentResolverTest'`; see it pass.
+- [x] Update the README. Commit.
 
 ### Task 2: Date every price, and count a fund's move only on its own day
 
@@ -76,8 +76,8 @@ Tests, through a real `YahooClient` whose OkHttp interceptor returns canned JSON
 Tests: a fund NAV two days old has no day change but is live with `pricedOn` set; a NAV dated today has one; a share with an old quote keeps its day change; an unpriced holding reports its stored value date.
 
 **Steps:**
-- [ ] Write the tests; see them fail.
-- [ ] Implement; run `./mvnw -q test -Dtest='ValuationTest,MigrationsTest'`; see it pass. Commit.
+- [x] Write the tests; see them fail.
+- [x] Implement; run `./mvnw -q test -Dtest='ValuationTest,MigrationsTest'`; see it pass. Commit.
 
 ### Task 3: Store funds with their ISIN, kind, date and own account
 
@@ -97,8 +97,8 @@ Tests: a fund NAV two days old has no day change but is live with `pricedOn` set
 Tests: fund sheets set the flag and share and bond sheets do not; a typed fund without units, with a malformed ISIN or with a future value date is refused; a remembered match with another ISIN is not reused; a dropped fund is named, matched by ISIN, symbol or name.
 
 **Steps:**
-- [ ] Write the tests; see them fail.
-- [ ] Implement; run `./mvnw clean test`; all pass. Commit.
+- [x] Write the tests; see them fail.
+- [x] Implement; run `./mvnw clean test`; all pass. Commit.
 
 ### Task 4: The form, the holdings table and the end-to-end check
 
@@ -112,11 +112,16 @@ Tests: fund sheets set the flag and share and bond sheets do not; a typed fund w
 **Brief:** The ISIN is the first column and is filled in on edit. An untouched row sends its old date. When only the units change, the value follows from the last price. The preview says where funds go and which ones a file would remove. A live fund shows its NAV date, and an unpriced one shows its own value date.
 
 **Steps:**
-- [ ] Implement the screen and correct "Neither broker exports funds".
-- [ ] Start a throwaway PostgreSQL cluster and app copy on spare ports, with no eToro or bank keys.
-- [ ] Check: enter by ISIN, edit and keep the ISIN, a near tie goes to review and can be fixed, a DNB file splits, a shares-only file leaves funds alone.
-- [ ] Check 375 px, light, dark and the console.
-- [ ] Update the docs; run `./mvnw clean test`. Commit.
+- [x] Implement the screen and correct "Neither broker exports funds".
+- [x] Start a throwaway PostgreSQL cluster and app copy on spare ports, with no eToro or bank keys.
+- [x] Check: enter by ISIN, edit and keep the ISIN, a near tie goes to review and can be fixed, a DNB file splits, a shares-only file leaves funds alone.
+- [x] Check 375 px, light, dark and the console.
+- [x] Update the docs; run `./mvnw clean test`. Commit.
+
+## Changed While Building
+
+- A fund matched by name is never confirmed, even when only one class fits. Against the real Yahoo, the search left out the right KLP class and the neighbour 2% away was confirmed. The preview gained a "Use this" button to accept the suggestion.
+- An unmatched share is stored as kind `OTHER`, not `FUND`, so that the NAV date rule never applies to it.
 
 ## Waves
 

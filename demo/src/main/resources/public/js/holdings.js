@@ -1544,7 +1544,8 @@ function previewRow(row) {
         <td class="num">${row.lastPrice !== null && row.lastPrice !== undefined
             ? Number(row.lastPrice).toFixed(2) : fmt.EMPTY} ${escapeHtml(row.currency || '')}</td>
         <td>${resolvedSymbol ? `<strong>${escapeHtml(resolvedSymbol)}</strong>` : fmt.EMPTY}
-            ${!chosen && row.note ? `<br><span class="note">${escapeHtml(row.note)}</span>` : ''}</td>
+            ${!chosen && row.note ? `<div class="note" style="white-space:normal;min-width:12rem;max-width:18rem">${
+                escapeHtml(row.note)}</div>` : ''}</td>
         <td class="num">${row.livePrice !== null && row.livePrice !== undefined
             ? Number(row.livePrice).toFixed(2) : fmt.EMPTY}</td>
         <td><span class="side-chip" data-side="${tone}">${label}</span></td>
