@@ -66,3 +66,4 @@ desktop.ini
 .claude/*
 !.claude/settings.json
 !.claude/hooks/
+graphify-out/
