@@ -80,6 +80,12 @@ viewport. `auto-fit` columns use `minmax(min(300px, 100%), 1fr)` so the floor
 cannot exceed the container. Wide content scrolls inside its own
 `overflow-x: auto` wrapper. Verified at 375 px.
 
+**A phone shows amounts, not just names.** Below 560 px the holdings, cash,
+housing and fund-form tables become stacked rows, in CSS only. Quantity, price and
+weight are left out there; landscape shows the full table. The import preview
+still scrolls sideways. Touch screens get 44 px targets and 16 px fields, because iOS
+zooms into anything smaller.
+
 **Reserve space before it fills.** `.chart` has a fixed height so the canvas
 cannot reflow the page when data lands. Skeletons occupy the same box as the
 content that replaces them.

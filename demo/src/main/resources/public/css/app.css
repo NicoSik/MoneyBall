@@ -81,6 +81,11 @@ ul {
         "topbar"
         "main";
     min-height: 100vh;
+    /* The visible height on a phone, where 100vh includes the browser's bars. */
+    min-height: 100dvh;
+    /* Clear of the notch and the home indicator: viewport-fit=cover draws the
+       page under both. Zero everywhere else. */
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     /* Belt and braces: nothing about this app is ever meant to pan sideways. */
     overflow-x: hidden;
 }
@@ -629,6 +634,12 @@ ul {
     margin-bottom: var(--space-4);
 }
 
+/* A form card's title is a floated legend; what follows goes below it, not
+   into the space beside it. */
+legend.card__title + * {
+    clear: both;
+}
+
 .field {
     display: block;
     margin-bottom: var(--space-3);
@@ -1039,8 +1050,8 @@ ul {
 
 .toasts {
     position: fixed;
-    right: var(--space-5);
-    bottom: var(--space-5);
+    right: calc(var(--space-5) + env(safe-area-inset-right));
+    bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -1160,6 +1171,32 @@ ul {
     }
 }
 
+/* Fingers, not a mouse. */
+@media (pointer: coarse) {
+    .icon-button {
+        width: 44px;
+        height: 44px;
+    }
+
+    .button,
+    .nav-link,
+    .range-pill {
+        min-height: 44px;
+    }
+
+    .nav-link {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    /* iOS zooms the page into any smaller field, and stays zoomed. */
+    input,
+    select,
+    textarea {
+        font-size: max(16px, 1em) !important;
+    }
+}
+
 @media (max-width: 560px) {
     .topbar__nav .nav-link {
         padding: var(--space-2);
@@ -1178,5 +1215,122 @@ ul {
 
     .ranges::-webkit-scrollbar {
         display: none;
+    }
+
+    .hero__change {
+        display: block;
+    }
+
+    /* Tables become rows that fit: sideways scrolling hid every amount behind
+       the names. Turn the phone to landscape for the full table. */
+    .table--holdings,
+    .table--cash,
+    .table--funds,
+    .table--compare {
+        &,
+        thead,
+        tbody {
+            display: block;
+        }
+
+        td {
+            display: block;
+            border: none;
+            padding: 0;
+            min-width: 0;
+            white-space: normal;
+        }
+    }
+
+    .table--holdings tbody tr,
+    .table--cash tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: var(--space-1) var(--space-3);
+        align-items: baseline;
+        padding: var(--space-3) 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    /* Sorting stays: the column buttons in one row of their own. */
+    .table--holdings thead tr {
+        display: flex;
+        overflow-x: auto;
+        scrollbar-width: none;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .table--holdings th {
+        border: none;
+        padding: 0 var(--space-4) 0 0;
+    }
+
+    .table--holdings th button {
+        min-height: 44px;
+    }
+
+    /* Name and value, then account and gain, then how it is priced and today. */
+    .table--holdings td:nth-child(1) { grid-area: 1 / 1; }
+    .table--holdings td:nth-child(5) { grid-area: 1 / 2; }
+    .table--holdings td:nth-child(2) { grid-area: 2 / 1; }
+    .table--holdings td:nth-child(7) { grid-area: 2 / 2; }
+    .table--holdings td:nth-child(9) { grid-area: 3 / 1; }
+    .table--holdings td:nth-child(6) { grid-area: 3 / 2; }
+    .table--holdings td:is(:nth-child(3), :nth-child(4), :nth-child(8)) { display: none; }
+
+    .table--holdings td:nth-child(6)::before { content: "Today "; }
+    .table--holdings td:nth-child(7)::before { content: "Gain "; }
+
+    .table--holdings td:is(:nth-child(6), :nth-child(7))::before {
+        color: var(--text-tertiary);
+        font-weight: 500;
+    }
+
+    .table--cash thead { display: none; }
+    .table--cash td:nth-child(1) { grid-area: 1 / 1; }
+    .table--cash td:nth-child(4) { grid-area: 1 / 2; }
+    .table--cash td:nth-child(2) { grid-area: 2 / 1; }
+    .table--cash td:nth-child(3) { grid-area: 2 / 2; }
+    .table--cash td:nth-child(5) { grid-area: 3 / 1; }
+
+    /* A label, and its three numbers beneath it. */
+    .table--compare tr {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--space-1) var(--space-2);
+        padding: var(--space-3) 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .table--compare th {
+        border: none;
+        padding: 0;
+        white-space: normal;
+    }
+
+    .table--compare tr > :first-child {
+        grid-column: 1 / -1;
+    }
+
+    /* The fund form: one field per line, the three amounts side by side. */
+    .table--funds thead { display: none; }
+
+    .table--funds tbody tr {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--space-2);
+        padding: var(--space-4) 0;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .table--funds td:is(:nth-child(1), :nth-child(2), :last-child) { grid-column: 1 / -1; }
+    .table--funds td.num { text-align: left; }
+    .table--funds input { min-width: 0 !important; }
+
+    .table--funds td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: var(--text-xs);
+        color: var(--text-tertiary);
     }
 }

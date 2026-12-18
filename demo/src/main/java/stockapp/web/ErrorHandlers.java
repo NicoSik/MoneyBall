@@ -33,6 +33,9 @@ public final class ErrorHandlers {
         routes.exception(NotFound.class, (e, ctx) ->
                 fail(ctx, HttpStatus.NOT_FOUND, e.getMessage()));
 
+        routes.exception(Forbidden.class, (e, ctx) ->
+                fail(ctx, HttpStatus.FORBIDDEN, e.getMessage()));
+
         // A valid request the app refused: a broker file it could not reconcile.
         routes.exception(ImportException.class, (e, ctx) ->
                 fail(ctx, HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage()));
