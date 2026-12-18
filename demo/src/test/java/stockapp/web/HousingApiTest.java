@@ -67,4 +67,29 @@ class HousingApiTest {
         assertThrows(BadRequest.class,
                 () -> HousingApi.parse(Json.parseObject("{\"jobStart\": \"August\"}"), HOLDINGS, TODAY));
     }
+
+    @Test
+    void anUnknownHoldingsGainBecomesZero() {
+        Funds noCost = new Funds(new BigDecimal("400000"), new BigDecimal("600000"), null);
+        Inputs in = HousingApi.parse(Json.parseObject("{}"), noCost, TODAY);
+        assertEquals(BigDecimal.ZERO, in.funds().unrealizedGain());
+    }
+
+    @Test
+    void aMarketFallAboveAHundredPercentIsRefused() {
+        assertThrows(BadRequest.class,
+                () -> HousingApi.parse(Json.parseObject("{\"scenarioMarketFall\": 1.5}"), HOLDINGS, TODAY));
+    }
+
+    @Test
+    void aRateAboveAHundredPercentIsRefused() {
+        assertThrows(BadRequest.class,
+                () -> HousingApi.parse(Json.parseObject("{\"rate\": 5.5}"), HOLDINGS, TODAY));
+    }
+
+    @Test
+    void otherDebtPaymentIsRead() {
+        Inputs in = HousingApi.parse(Json.parseObject("{\"otherDebtMonthly\": 1500}"), HOLDINGS, TODAY);
+        assertEquals(new BigDecimal("1500"), in.otherDebtMonthly());
+    }
 }

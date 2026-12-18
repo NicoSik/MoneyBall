@@ -65,9 +65,10 @@ public final class HousingApi {
         return Inputs.builder()
                 .annualIncome(amount(body, "annualIncome", BigDecimal.ZERO))
                 .studentLoan(amount(body, "studentLoan", BigDecimal.ZERO))
-                .studentLoanRate(amount(body, "studentLoanRate", BigDecimal.ZERO))
+                .studentLoanRate(share(body, "studentLoanRate", BigDecimal.ZERO))
                 .studentLoanYears(years(body, "studentLoanYears", 20))
                 .otherDebt(amount(body, "otherDebt", BigDecimal.ZERO))
+                .otherDebtMonthly(amount(body, "otherDebtMonthly", BigDecimal.ZERO))
                 .netMonthlyIncome(amount(body, "netMonthlyIncome", BigDecimal.ZERO))
                 .livingCosts(amount(body, "livingCosts", BigDecimal.ZERO))
                 .price(amount(body, "price", BigDecimal.ZERO))
@@ -76,25 +77,37 @@ public final class HousingApi {
                         : Ownership.SELVEIER)
                 .sharedDebt(amount(body, "sharedDebt", BigDecimal.ZERO))
                 .monthlyCommonCosts(amount(body, "monthlyCommonCosts", BigDecimal.ZERO))
-                .rate(amount(body, "rate", BigDecimal.ZERO))
+                .rate(share(body, "rate", BigDecimal.ZERO))
                 .years(years(body, "years", 30))
                 .buffer(amount(body, "buffer", BigDecimal.ZERO))
                 .guarantee(amount(body, "guarantee", BigDecimal.ZERO))
                 .extraEquity(amount(body, "extraEquity", BigDecimal.ZERO))
-                .expectedReturn(amount(body, "expectedReturn", BigDecimal.ZERO))
+                .expectedReturn(share(body, "expectedReturn", BigDecimal.ZERO))
                 .monthlySavingBeforeJob(amount(body, "monthlySavingBeforeJob", BigDecimal.ZERO))
                 .monthsBeforeJob(months[0])
                 .monthlySavingWithJob(amount(body, "monthlySavingWithJob", BigDecimal.ZERO))
                 .monthsWithJob(months[1])
                 .scenarioExtraMonthlySaving(amount(body, "scenarioExtraMonthlySaving", BigDecimal.ZERO))
                 .scenarioStudentLoanReduction(amount(body, "scenarioStudentLoanReduction", BigDecimal.ZERO))
-                .scenarioMarketFall(amount(body, "scenarioMarketFall", new BigDecimal("0.30")))
+                .scenarioMarketFall(share(body, "scenarioMarketFall", new BigDecimal("0.30")))
                 .funds(funds)
                 .build();
     }
 
     private static BigDecimal amount(JsonObject body, String field, BigDecimal fallback) {
         return Json.optNonNegativeDecimal(body, field, fallback);
+    }
+
+    /**
+     * A rate or a fall, as a share from 0 to 1. Catches a percentage sent
+     * where a share belongs: 5.5 would otherwise be a 550 % rate.
+     */
+    private static BigDecimal share(JsonObject body, String field, BigDecimal fallback) {
+        BigDecimal value = amount(body, field, fallback);
+        if (value.compareTo(BigDecimal.ONE) > 0) {
+            throw new BadRequest("\"" + field + "\" is a share from 0 to 1, such as 0.055 for 5.5 %.");
+        }
+        return value;
     }
 
     /** The gain may be negative: a net loss. */

@@ -410,13 +410,14 @@ useful for debugging. Nothing in the UI calls them.
 ### `POST /api/housing/calculate`
 What a home can cost under the Norwegian lending rules, and how to finance it.
 Every field is optional. Amounts are NOK; rates are shares (`0.055`), not
-percentages. A negative amount, a term outside 1–50 years or a bad date is a
-400.
+percentages. A negative amount, a rate or fall above 1, a term outside 1–50
+years or a bad date is a 400.
 
 | Field | Meaning |
 |---|---|
 | `annualIncome`, `netMonthlyIncome`, `livingCosts` | Gross salary; net pay and living costs for the stress-test budget |
 | `studentLoan`, `studentLoanRate`, `studentLoanYears`, `otherDebt` | Debt that counts towards 5 × income |
+| `otherDebtMonthly` | What the other debt costs a month; it counts in the stress-test budget and the monthly cost |
 | `price`, `ownership` (`SELVEIER`/`BORETTSLAG`), `sharedDebt`, `monthlyCommonCosts` | The home |
 | `rate`, `years` | The mortgage |
 | `buffer`, `guarantee`, `extraEquity`, `expectedReturn` | Money kept back, a kausjon, equity above the minimum, the return you expect on investments |

@@ -32,10 +32,10 @@ import stockapp.service.PortfolioService;
 import stockapp.service.Scheduler;
 import stockapp.service.ValuationService;
 import stockapp.web.AggregatorApi;
-import stockapp.web.HousingApi;
 import stockapp.web.Api;
 import stockapp.web.ErrorHandlers;
 import stockapp.web.GsonMapper;
+import stockapp.web.HousingApi;
 import stockapp.yahoo.YahooClient;
 
 import java.math.BigDecimal;

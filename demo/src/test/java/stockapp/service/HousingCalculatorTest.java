@@ -303,4 +303,29 @@ class HousingCalculatorTest {
         assertEquals(0, months[0]);
         assertEquals(0, months[1]);
     }
+
+    // --- review fixes ----------------------------------------------------------
+
+    @Test
+    void anUnknownGainCountsAsNoGain() {
+        Funds funds = new Funds(kr("500000"), kr("600000"), null);
+        assertEquals(BigDecimal.ZERO, funds.unrealizedGain());
+        Result result = HousingCalculator.compute(brief().funds(funds).build(), RATES);
+        assertEquals(kr("0.00"), result.gainTax());
+        assertEquals(kr("1100000.00"), result.scenario("MARKET_FALL").equityAvailable()
+                .add(kr("180000")));
+    }
+
+    @Test
+    void otherDebtPaymentsCountInTheBudgetAndTheMonthlyCost() {
+        Inputs without = brief().netMonthlyIncome(kr("38000")).livingCosts(kr("18000")).build();
+        Inputs with = brief().netMonthlyIncome(kr("38000")).livingCosts(kr("18000"))
+                .otherDebtMonthly(kr("2000")).build();
+        Result a = HousingCalculator.compute(without, RATES);
+        Result b = HousingCalculator.compute(with, RATES);
+        assertTrue(b.maxLoanByStress().compareTo(a.maxLoanByStress()) < 0);
+        assertEquals(kr("2000.00"), b.purchase().minimum().monthlyTotal()
+                .subtract(a.purchase().minimum().monthlyTotal())
+                .add(a.purchase().minimum().monthly().subtract(b.purchase().minimum().monthly())));
+    }
 }

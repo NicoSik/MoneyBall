@@ -97,18 +97,30 @@ public final class HousingCalculator {
      * @param unrealizedGain value minus cost over the holdings; negative for a net loss
      */
     public record Funds(BigDecimal cash, BigDecimal investments, BigDecimal unrealizedGain) {
+
+        /**
+         * A missing figure counts as zero. The holdings report no gain at all
+         * when no holding has a known cost basis, which is not a reason to fail.
+         */
+        public Funds {
+            cash = cash == null ? BigDecimal.ZERO : cash;
+            investments = investments == null ? BigDecimal.ZERO : investments;
+            unrealizedGain = unrealizedGain == null ? BigDecimal.ZERO : unrealizedGain;
+        }
     }
 
     /**
      * Everything the buyer can change. Rates are shares ({@code 0.055}), not
      * percentages. {@code netMonthlyIncome} and {@code livingCosts} feed the
-     * stress test the way a bank's budget does.
+     * stress test the way a bank's budget does; {@code otherDebtMonthly} is
+     * what the other debt costs each month, and counts there too.
      */
     public record Inputs(BigDecimal annualIncome,
                          BigDecimal studentLoan,
                          BigDecimal studentLoanRate,
                          int studentLoanYears,
                          BigDecimal otherDebt,
+                         BigDecimal otherDebtMonthly,
                          BigDecimal netMonthlyIncome,
                          BigDecimal livingCosts,
                          BigDecimal price,
@@ -137,7 +149,7 @@ public final class HousingCalculator {
         Builder toBuilder() {
             return new Builder().annualIncome(annualIncome).studentLoan(studentLoan)
                     .studentLoanRate(studentLoanRate).studentLoanYears(studentLoanYears).otherDebt(otherDebt)
-                    .netMonthlyIncome(netMonthlyIncome).livingCosts(livingCosts).price(price).ownership(ownership)
+                    .otherDebtMonthly(otherDebtMonthly).netMonthlyIncome(netMonthlyIncome).livingCosts(livingCosts).price(price).ownership(ownership)
                     .sharedDebt(sharedDebt).monthlyCommonCosts(monthlyCommonCosts).rate(rate).years(years)
                     .buffer(buffer).guarantee(guarantee).extraEquity(extraEquity).expectedReturn(expectedReturn)
                     .monthlySavingBeforeJob(monthlySavingBeforeJob).monthsBeforeJob(monthsBeforeJob)
@@ -154,6 +166,7 @@ public final class HousingCalculator {
             private BigDecimal studentLoanRate = BigDecimal.ZERO;
             private int studentLoanYears = 20;
             private BigDecimal otherDebt = BigDecimal.ZERO;
+            private BigDecimal otherDebtMonthly = BigDecimal.ZERO;
             private BigDecimal netMonthlyIncome = BigDecimal.ZERO;
             private BigDecimal livingCosts = BigDecimal.ZERO;
             private BigDecimal price = BigDecimal.ZERO;
@@ -180,6 +193,7 @@ public final class HousingCalculator {
             public Builder studentLoanRate(BigDecimal v) { studentLoanRate = v; return this; }
             public Builder studentLoanYears(int v) { studentLoanYears = v; return this; }
             public Builder otherDebt(BigDecimal v) { otherDebt = v; return this; }
+            public Builder otherDebtMonthly(BigDecimal v) { otherDebtMonthly = v; return this; }
             public Builder netMonthlyIncome(BigDecimal v) { netMonthlyIncome = v; return this; }
             public Builder livingCosts(BigDecimal v) { livingCosts = v; return this; }
             public Builder price(BigDecimal v) { price = v; return this; }
@@ -203,7 +217,7 @@ public final class HousingCalculator {
 
             public Inputs build() {
                 return new Inputs(annualIncome, studentLoan, studentLoanRate, studentLoanYears, otherDebt,
-                        netMonthlyIncome, livingCosts, price, ownership, sharedDebt, monthlyCommonCosts, rate,
+                        otherDebtMonthly, netMonthlyIncome, livingCosts, price, ownership, sharedDebt, monthlyCommonCosts, rate,
                         years, buffer, guarantee, extraEquity, expectedReturn, monthlySavingBeforeJob,
                         monthsBeforeJob, monthlySavingWithJob, monthsWithJob, scenarioExtraMonthlySaving,
                         scenarioStudentLoanReduction, scenarioMarketFall, Objects.requireNonNull(funds));
@@ -229,7 +243,7 @@ public final class HousingCalculator {
      * @param monthly             mortgage annuity at the rate
      * @param interestOnlyMonthly interest alone, or null when the loan-to-value is over the limit
      * @param stressMonthly       mortgage annuity at the stress rate
-     * @param monthlyTotal        mortgage + student loan + common costs
+     * @param monthlyTotal        mortgage + student loan + other debt + common costs
      * @param monthlyTotalStress  the same with both loans at their stress rates
      * @param meetsRepaymentRule  false when the term repays less than the rule asks
      */
@@ -347,7 +361,8 @@ public final class HousingCalculator {
 
     /**
      * The largest mortgage whose stress-rate annuity fits the budget: net income
-     * less living costs, common costs and the student loan at its stress rate.
+     * less living costs, common costs, other debt payments and the student
+     * loan at its stress rate.
      * Null when the buyer gave no net income, so the test is not run.
      */
     private static BigDecimal maxLoanByStress(Inputs in, Rates rates) {
@@ -357,7 +372,7 @@ public final class HousingCalculator {
         BigDecimal studentStress = annuityExact(in.studentLoan(), stressRate(in.studentLoanRate(), rates),
                 in.studentLoanYears());
         BigDecimal budget = in.netMonthlyIncome().subtract(in.livingCosts())
-                .subtract(in.monthlyCommonCosts()).subtract(studentStress);
+                .subtract(in.monthlyCommonCosts()).subtract(in.otherDebtMonthly()).subtract(studentStress);
         if (budget.signum() <= 0) {
             return BigDecimal.ZERO;
         }
@@ -401,8 +416,9 @@ public final class HousingCalculator {
         BigDecimal student = annuity(in.studentLoan(), in.studentLoanRate(), in.studentLoanYears());
         BigDecimal studentStress = annuity(in.studentLoan(), stressRate(in.studentLoanRate(), rates),
                 in.studentLoanYears());
-        BigDecimal total = monthly.add(student).add(Money.money(in.monthlyCommonCosts()));
-        BigDecimal totalStress = stressMonthly.add(studentStress).add(Money.money(in.monthlyCommonCosts()));
+        BigDecimal fixed = Money.money(in.monthlyCommonCosts().add(in.otherDebtMonthly()));
+        BigDecimal total = monthly.add(student).add(fixed);
+        BigDecimal totalStress = stressMonthly.add(studentStress).add(fixed);
 
         return new Option(
                 Money.money(equity),
