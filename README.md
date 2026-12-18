@@ -5,7 +5,8 @@ balances through Enable Banking, all valued in NOK, and a housing calculator
 that tells you what you can buy under the Norwegian lending rules.
 
 Java 17 · Javalin 7 · PostgreSQL · Yahoo, Norges Bank, eToro and Enable Banking
-· a vanilla-JS front end with no build step. Single user, localhost only.
+· a vanilla-JS front end with no build step. Single user: this machine, and
+optionally your own phone.
 
 Paper trading (watchlists, US stock charts, a simulated portfolio, alerts on
 Alpaca) moved to the separate private **Ticker** repository. If both apps run
@@ -134,6 +135,30 @@ cd demo && .\mvnw.cmd compile exec:java     # Windows
 
 The first `mvnw` run downloads Apache Maven (~9 MB, SHA-512 verified) into
 `~/.m2/wrapper`. After that it is offline and instant.
+
+## On your phone
+
+Optional. [Tailscale](https://tailscale.com) connects your phone to this Mac
+privately, at home and away. Nothing is published to the internet.
+
+1. Install Tailscale on the Mac and the phone, signed in to the same account.
+2. On the Mac, run `tailscale serve --bg 9090`. It prints the address, such as
+   `https://mac.example.ts.net`. Use `serve`, never `funnel`.
+3. Add the address, without `https://`, and your Tailscale login to `.env`, then
+   restart Moneyball:
+
+   ```bash
+   TAILSCALE_HOST=mac.example.ts.net
+   TAILSCALE_LOGIN=you@example.com
+   ```
+
+4. Open the address on the phone, and choose **Add to Home Screen** in the
+   browser's share menu.
+
+The Mac must be on and awake, with Moneyball running. Connect a bank on the Mac:
+the bank sends the browser back to a `localhost` address. `tailscale serve
+--https=443 off` turns it off again. What is checked, and why, is in
+[`docs/SECURITY.md`](docs/SECURITY.md).
 
 ## Bank balances
 
@@ -265,7 +290,8 @@ that process.
 
 `.env` is gitignored and is the only place credentials belong. Build output and
 broker exports are not tracked. The app listens on 127.0.0.1 only and has no
-authentication, which suits a single-user tool and rules out hosting it as-is.
+login of its own, which suits a single-user tool and rules out hosting it as-is.
+Your phone reaches it through Tailscale, see [On your phone](#on-your-phone).
 
 See [docs/SECURITY.md](docs/SECURITY.md).
 

@@ -37,9 +37,9 @@ on Alpaca market data) used to live here too. It moved to the separate
 - **Logging** goes through SLF4J to the console and `logs/ticker.log`, rotated
   daily. Unexpected request errors are logged with their stack trace and never
   returned to the browser.
-- **Loopback only.** The server binds to `127.0.0.1`. Jetty's default is every
-  interface, which for an unauthenticated app holding real account data would
-  mean anyone on the same network could read it.
+- **Loopback only.** The server binds to `127.0.0.1`; Jetty's default is every
+  interface. The owner's phone comes in through Tailscale Serve, which proxies
+  to that port, and `web/AccessGuard` checks every request. See `SECURITY.md`.
 
 ## What is stored and what is not
 

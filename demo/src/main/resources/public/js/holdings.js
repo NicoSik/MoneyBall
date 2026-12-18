@@ -18,6 +18,12 @@ import * as fmt from './format.js';
 
 const kr = fmt.nok;
 
+/**
+ * False on a phone over Tailscale. A bank can only be linked here, because it
+ * sends the browser back to a localhost address when BankID is done.
+ */
+const ON_THIS_MACHINE = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+
 /** State for an in-progress import, held only while the dialog is open. */
 let preview = null;
 /** Row index to the symbol the user picked by hand. */
@@ -111,7 +117,8 @@ function markup(data, history, etoro, banks) {
                        Sync eToro${etoro.demo ? ' (demo)' : ''}</button>`
                 : ''}
             ${banks?.configured
-                ? `<button type="button" class="button button--small" id="h-bank-connect">Connect a bank</button>
+                ? `${ON_THIS_MACHINE
+                       ? '<button type="button" class="button button--small" id="h-bank-connect">Connect a bank</button>' : ''}
                    ${banks.links?.length
                        ? '<button type="button" class="button button--small" id="h-bank-sync">Sync banks</button>' : ''}`
                 : ''}
@@ -157,7 +164,7 @@ function markup(data, history, etoro, banks) {
             ${data.holdings?.length ? `
             <section class="section" id="h-holdings-section"${bankIsActive() ? ' hidden' : ''}>
                 <div class="section__head" id="h-table-head">${tableHeading()}</div>
-                <div class="table__wrap"><table class="table">
+                <div class="table__wrap"><table class="table table--holdings">
                     <thead><tr>${SORT_COLUMNS.map(headerCell).join('')}</tr></thead>
                     <tbody id="h-rows">${sortHoldings(visibleHoldings()).map(holdingRow).join('')}</tbody>
                 </table></div>
@@ -166,7 +173,7 @@ function markup(data, history, etoro, banks) {
             ${data.cash?.length ? `
             <section class="section" aria-labelledby="h-cash-heading">
                 <div class="section__head" id="h-cash-head">${cashHeading()}</div>
-                <div class="table__wrap"><table class="table">
+                <div class="table__wrap"><table class="table table--cash">
                     <thead><tr><th>Account</th><th>Bank</th><th class="num">Balance</th>
                         <th class="num">Value</th><th>Synced</th></tr></thead>
                     <tbody id="h-cash-rows">${visibleCash().map(cashRow).join('')}</tbody>
@@ -266,7 +273,7 @@ function freshnessBanner(data) {
     if (staleBanks.length) {
         parts.push(`Old bank balances: ${
             staleBanks.map((a) => `${escapeHtml(a.name)} last synced ${describeAsOf(a.asOf)}`).join(', ')
-        }. Sync banks, or connect a bank again if its consent has run out.`);
+        }. Sync banks, or connect a bank again${ON_THIS_MACHINE ? '' : ' on your Mac'} if its consent has run out.`);
     }
     if (parts.length) {
         return `<p class="banner" style="margin-top:var(--space-4)"><span>${parts.join(' ')}</span></p>`;
@@ -1110,7 +1117,7 @@ function fixCandidate(match, filePrice) {
 function bankLinkNote(link) {
     const until = (link.validUntil ?? '').slice(0, 10);
     return link.expired
-        ? `${escapeHtml(link.bank)} <strong>expired ${escapeHtml(until)}</strong> — connect it again`
+        ? `${escapeHtml(link.bank)} <strong>expired ${escapeHtml(until)}</strong> — connect it again${ON_THIS_MACHINE ? '' : ' on your Mac'}`
         : `${escapeHtml(link.bank)} until ${escapeHtml(until)}`;
 }
 
@@ -1252,7 +1259,7 @@ function renderFundForm(rows) {
             </select>
         </p>
 
-        <div class="table__wrap" style="margin-top:var(--space-4)"><table class="table">
+        <div class="table__wrap" style="margin-top:var(--space-4)"><table class="table table--funds">
             <thead><tr>
                 <th>ISIN <span class="note">recommended</span></th><th>Fund</th>
                 <th class="num">Units</th><th class="num">Value (NOK)</th>
@@ -1291,7 +1298,7 @@ const FUND_FIELD_LABELS = {
 
 function fundRow(row) {
     const cell = (field, value, extra = '') =>
-        `<td${extra}><input type="text" data-fund="${field}" value="${escapeHtml(String(value ?? ''))}"
+        `<td${extra} data-label="${FUND_FIELD_LABELS[field]}"><input type="text" data-fund="${field}" value="${escapeHtml(String(value ?? ''))}"
              aria-label="${FUND_FIELD_LABELS[field]}" autocomplete="off"
              style="width:100%;min-width:${field === 'name' || field === 'isin' ? '9rem' : '6rem'};background:transparent;border:1px solid var(--border);
                     border-radius:var(--radius-sm);padding:var(--space-2)"></td>`;
