@@ -196,7 +196,7 @@ browser ── /api/* JSON ──▶ Javalin ──▶ services ──┬──�
   are cached for a minute and refreshed in the background, so the page never
   waits on Yahoo. Daily closes and exchange rates are stored too, and the value
   history is rebuilt from them.
-- **Your data** — watchlists, trades, positions, alerts, holdings — lives only
+- **Your data** — holdings, snapshots, bank links — lives only
   in your database.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture,
