@@ -63,7 +63,7 @@ public final class Db implements AutoCloseable {
         config.setPassword(Config.DB_PASSWORD);
         config.setMaximumPoolSize(Config.DB_POOL_SIZE);
         config.setMinimumIdle(1);
-        config.setPoolName("ticker-pool");
+        config.setPoolName("moneyball-pool");
         config.setConnectionTimeout(10_000);
         // Surface a dead database at startup rather than on the first request.
         config.setInitializationFailTimeout(10_000);
