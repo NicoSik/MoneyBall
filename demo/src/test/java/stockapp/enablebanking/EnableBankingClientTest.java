@@ -160,6 +160,7 @@ class EnableBankingClientTest {
                 {"session_id": "0b1d4c4e-6a1c-4b8e-9f4b-1c2d3e4f5a6b",
                  "accounts": [
                    {"uid": "07cc67f4-45d6-494b-adac-09b5cbc7e2b5", "name": "Brukskonto",
+                    "product": "Brukskonto Ung",
                     "account_id": {"iban": "NO9386011117947"}, "currency": "NOK",
                     "cash_account_type": "CACC"},
                    {"uid": "2b4e7a1c-0000-4000-8000-000000000002", "name": null,
@@ -174,6 +175,8 @@ class EnableBankingClientTest {
         assertEquals("Brukskonto", session.accounts().get(0).name());
         assertEquals("NO9386011117947", session.accounts().get(0).identifier());
         assertEquals("12345678903", session.accounts().get(1).identifier(), "no IBAN: the bank's own number");
+        assertEquals("Brukskonto Ung", session.accounts().get(0).product());
+        assertNull(session.accounts().get(1).product(), "no product field");
         assertEquals("the-code", JsonParser.parseString(bodies.get("POST /sessions"))
                 .getAsJsonObject().get("code").getAsString());
     }

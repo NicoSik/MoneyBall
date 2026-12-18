@@ -75,9 +75,11 @@ public final class EnableBankingClient {
     /**
      * One bank account the user linked.
      *
+     * @param name       the account's name; some banks (DNB) put the holder's name here
      * @param identifier its IBAN, or the bank's own account number when there is none
+     * @param product    the bank's product name, such as Brukskonto; null when not given
      */
-    public record LinkedAccount(String uid, String name, String identifier, String currency) {
+    public record LinkedAccount(String uid, String name, String identifier, String currency, String product) {
     }
 
     /** Read access to the linked accounts, until {@code validUntil}. */
@@ -178,7 +180,7 @@ public final class EnableBankingClient {
         for (JsonElement element : list) {
             JsonObject account = element.getAsJsonObject();
             accounts.add(new LinkedAccount(text(account, "uid"), text(account, "name"),
-                    identifier(account), text(account, "currency")));
+                    identifier(account), text(account, "currency"), text(account, "product")));
         }
         JsonObject access = json.has("access") && json.get("access").isJsonObject() ? json.getAsJsonObject("access") : null;
         return new Session(text(json, "session_id"), instant(access == null ? null : text(access, "valid_until")), accounts);

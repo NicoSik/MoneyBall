@@ -60,8 +60,8 @@ public final class BankLinkRepo {
                     }
                 }
                 try (PreparedStatement ps = conn.prepareStatement("""
-                        INSERT INTO bank_link_account (link_id, account_uid, name, identifier, currency)
-                        VALUES (?, ?, ?, ?, ?)
+                        INSERT INTO bank_link_account (link_id, account_uid, name, identifier, currency, product)
+                        VALUES (?, ?, ?, ?, ?, ?)
                         """)) {
                     for (EnableBankingClient.LinkedAccount account : session.accounts()) {
                         ps.setInt(1, id);
@@ -69,6 +69,7 @@ public final class BankLinkRepo {
                         ps.setString(3, account.name());
                         ps.setString(4, account.identifier());
                         ps.setString(5, account.currency());
+                        ps.setString(6, account.product());
                         ps.addBatch();
                     }
                     ps.executeBatch();
@@ -90,7 +91,7 @@ public final class BankLinkRepo {
     public List<Link> all() {
         String sql = """
                 SELECT l.id, l.bank_name, l.country, l.session_id, l.valid_until,
-                       a.account_uid, a.name, a.identifier, a.currency
+                       a.account_uid, a.name, a.identifier, a.currency, a.product
                   FROM bank_link l
                   LEFT JOIN bank_link_account a ON a.link_id = l.id
                  ORDER BY l.created_at DESC, l.id DESC, a.account_uid
@@ -111,7 +112,8 @@ public final class BankLinkRepo {
                 });
                 if (rs.getString("account_uid") != null) {
                     link.accounts().add(new EnableBankingClient.LinkedAccount(rs.getString("account_uid"),
-                            rs.getString("name"), rs.getString("identifier"), rs.getString("currency")));
+                            rs.getString("name"), rs.getString("identifier"), rs.getString("currency"),
+                            rs.getString("product")));
                 }
             }
         } catch (SQLException e) {

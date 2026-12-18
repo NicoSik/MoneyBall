@@ -56,12 +56,21 @@ class BankSyncServiceTest {
     }
 
     @Test
-    void anAccountIsNamedByItsBankNameOrItsNumber() {
-        assertEquals("Brukskonto", BankSyncService.accountName(
-                new EnableBankingClient.LinkedAccount("u1", "Brukskonto", "NO9386011117947", "NOK")));
+    void anAccountIsNamedByItsProductThenItsNameAndItsLastDigits() {
+        assertEquals("Brukskonto ···7947", BankSyncService.accountName(
+                new EnableBankingClient.LinkedAccount("u1", null, "NO9386011117947", "NOK", "Brukskonto")));
+        assertEquals("Ola Nordmann ···7947", BankSyncService.accountName(
+                new EnableBankingClient.LinkedAccount("u1", "Ola Nordmann", "NO9386011117947", "NOK", null)),
+                "no product: the name, and the digits keep same-named accounts apart");
+        assertEquals("Sparekonto ···7947", BankSyncService.accountName(
+                new EnableBankingClient.LinkedAccount("u1", "Ola Nordmann", "NO9386011117947", "NOK", " Sparekonto ")),
+                "the product wins over the holder's name");
         assertEquals("Account ···7947", BankSyncService.accountName(
-                new EnableBankingClient.LinkedAccount("u1", " ", "NO9386011117947", "NOK")));
+                new EnableBankingClient.LinkedAccount("u1", " ", "NO9386011117947", "NOK", null)));
+        assertEquals("Brukskonto", BankSyncService.accountName(
+                new EnableBankingClient.LinkedAccount("u1", "Brukskonto", null, "NOK", null)),
+                "no number: the name alone");
         assertEquals("Bank account", BankSyncService.accountName(
-                new EnableBankingClient.LinkedAccount("u1", null, null, "NOK")));
+                new EnableBankingClient.LinkedAccount("u1", null, null, "NOK", null)));
     }
 }

@@ -64,6 +64,8 @@ export async function renderHoldingsView(main) {
     }
 
     currentHoldings = data.holdings ?? [];
+    currentCash = data.cash ?? [];
+    currentCashNok = data.cashNok;
     holdingsByAccount = new Map((data.accounts ?? []).map((a) => [a.name, a.holdings ?? []]));
     accountsByName = new Map((data.accounts ?? []).map((a) => [a.name, a]));
     // A refresh or a re-import should not silently dump you back to the
@@ -153,7 +155,7 @@ function markup(data, history, etoro, banks) {
                 </p>` : ''}
 
             ${data.holdings?.length ? `
-            <section class="section">
+            <section class="section" id="h-holdings-section"${bankIsActive() ? ' hidden' : ''}>
                 <div class="section__head" id="h-table-head">${tableHeading()}</div>
                 <div class="table__wrap"><table class="table">
                     <thead><tr>${SORT_COLUMNS.map(headerCell).join('')}</tr></thead>
@@ -163,11 +165,11 @@ function markup(data, history, etoro, banks) {
 
             ${data.cash?.length ? `
             <section class="section" aria-labelledby="h-cash-heading">
-                <div class="section__head" id="h-cash-head">${cashHeading(data)}</div>
+                <div class="section__head" id="h-cash-head">${cashHeading()}</div>
                 <div class="table__wrap"><table class="table">
                     <thead><tr><th>Account</th><th>Bank</th><th class="num">Balance</th>
                         <th class="num">Value</th><th>Synced</th></tr></thead>
-                    <tbody id="h-cash-rows">${data.cash.map(cashRow).join('')}</tbody>
+                    <tbody id="h-cash-rows">${visibleCash().map(cashRow).join('')}</tbody>
                 </table></div>
             </section>` : ''}
         `}
@@ -349,10 +351,32 @@ function splitLine(data) {
     return `Investments ${kr(data.investmentsNok)} · Cash ${kr(data.cashNok)}`;
 }
 
-function cashHeading(data) {
-    const rows = data.cash?.length ?? 0;
-    return `<h2 class="section__title" id="h-cash-heading">Cash</h2>
-        <span class="note">${rows} bank account${rows === 1 ? '' : 's'} · ${kr(data.cashNok)}</span>`;
+/**
+ * The Cash heading. With a bank card selected it names that bank and its
+ * subtotal, and carries the way back, as the holdings heading does.
+ */
+function cashHeading() {
+    const rows = visibleCash();
+    const count = `${rows.length} bank account${rows.length === 1 ? '' : 's'}`;
+    if (!bankIsActive()) {
+        return `<h2 class="section__title" id="h-cash-heading">Cash</h2>
+        <span class="note">${count} · ${kr(currentCashNok)}</span>`;
+    }
+    const subtotal = rows.reduce((sum, h) => sum + (Number(h.valueNok) || 0), 0);
+    return `<h2 class="section__title" id="h-cash-heading">${escapeHtml(activeAccount)}</h2>
+        <span class="note">${count} · ${kr(subtotal)}</span>
+        <button type="button" class="button button--small button--ghost" data-clear-filter>
+            Show all accounts</button>`;
+}
+
+/** Whether the selected card is a bank, whose rows live in the Cash table. */
+function bankIsActive() {
+    return activeAccount !== null && isBankAccount(accountsByName.get(activeAccount));
+}
+
+/** The cash rows to show: one bank's when its card is selected, else all. */
+function visibleCash() {
+    return bankIsActive() ? currentCash.filter((h) => h.accountName === activeAccount) : currentCash;
 }
 
 /** Formatters per currency, built once each: bank accounts are few, currencies fewer. */
@@ -401,7 +425,7 @@ function tableHeading() {
         .reduce((sum, h) => sum + (Number(h.valueNok) || 0), 0);
     return `<h2 class="section__title">${escapeHtml(activeAccount)}</h2>
         <span class="note">${rows} holding${rows === 1 ? '' : 's'} · ${kr(subtotal)}</span>
-        <button type="button" class="button button--small button--ghost" id="h-clear-filter">
+        <button type="button" class="button button--small button--ghost" data-clear-filter>
             Show all accounts</button>`;
 }
 
@@ -417,14 +441,16 @@ function accountCard(account) {
         ? ' · reported by the broker'   // DNB states a portfolio total, no rows
         : partial ? ' · on tracked holdings' : '';
     if (isBankAccount(account)) {
-        // Its balances have their own table below, so it filters nothing.
+        // Selecting a bank narrows the Cash table to its accounts.
         return `
-    <div class="summary__item">
+    <button type="button" class="summary__item summary__item--filter" data-account="${escapeHtml(account.name)}"
+            aria-pressed="${active}">
         <p class="summary__label">${escapeHtml(account.name)}</p>
         <p class="summary__value">${kr(account.valueNok)}</p>
         <p class="note">${account.holdingCount} account${account.holdingCount === 1 ? '' : 's'}${
             account.asOf ? ` · synced ${escapeHtml(describeAsOf(account.asOf))}` : ''}</p>
-    </div>`;
+        <p class="note summary__hint">${active ? 'Showing only this — click to clear' : 'Click to show its accounts'}</p>
+    </button>`;
     }
     // A button, not a div with a click handler: it is focusable, reachable by
     // keyboard and announced as pressed without any of that being reinvented.
@@ -487,6 +513,9 @@ let activeAccount = null;
 let holdingsByAccount = new Map();
 /** Account name -> the account itself, so a row can name its own as-of date. */
 let accountsByName = new Map();
+/** Every bank account row, and their NOK total, as the last load gave them. */
+let currentCash = [];
+let currentCashNok = null;
 
 /** The rows the table should show, before sorting. */
 function visibleHoldings() {
@@ -548,10 +577,15 @@ function bindAccountFilter() {
         activeAccount = activeAccount === name ? null : name;
         refreshTable();
     }));
-    qs('#h-clear-filter')?.addEventListener('click', () => {
+    bindClearFilter();
+}
+
+/** Both headings can carry "Show all accounts"; each is rebuilt on refresh. */
+function bindClearFilter() {
+    qsa('[data-clear-filter]').forEach((button) => button.addEventListener('click', () => {
         activeAccount = null;
         refreshTable();
-    });
+    }));
 }
 
 /** Re-renders everything the filter touches, without another round trip. */
@@ -562,20 +596,27 @@ function refreshTable() {
     if (head) {
         setHtml(head, tableHeading());
     }
+    const section = qs('#h-holdings-section');
+    if (section) {
+        section.hidden = bankIsActive();
+    }
+    const cashRows = qs('#h-cash-rows');
+    if (cashRows) {
+        setHtml(cashRows, visibleCash().map(cashRow).join(''));
+        setHtml(qs('#h-cash-head'), cashHeading());
+    }
     qsa('[data-account]').forEach((card) => {
         card.setAttribute('aria-pressed', String(card.dataset.account === activeAccount));
         const hint = card.querySelector('.summary__hint');
         if (hint) {
+            const bank = isBankAccount(accountsByName.get(card.dataset.account));
             hint.textContent = card.dataset.account === activeAccount
                 ? 'Showing only this — click to clear'
-                : 'Click to show only this';
+                : bank ? 'Click to show its accounts' : 'Click to show only this';
         }
     });
-    // The heading is rebuilt above, so its clear button is a new element.
-    qs('#h-clear-filter')?.addEventListener('click', () => {
-        activeAccount = null;
-        refreshTable();
-    });
+    // The headings are rebuilt above, so their clear buttons are new elements.
+    bindClearFilter();
 }
 
 function bindSorting() {
@@ -847,6 +888,8 @@ function schedulePriceRefresh(data) {
 /** Swaps in new numbers without disturbing the chart, sort or filter. */
 function applyPriceUpdate(data) {
     currentHoldings = data.holdings ?? [];
+    currentCash = data.cash ?? [];
+    currentCashNok = data.cashNok;
     holdingsByAccount = new Map((data.accounts ?? []).map((a) => [a.name, a.holdings ?? []]));
     accountsByName = new Map((data.accounts ?? []).map((a) => [a.name, a]));
     if (activeAccount !== null && !holdingsByAccount.has(activeAccount)) {
@@ -873,11 +916,7 @@ function applyPriceUpdate(data) {
         split.hidden = !line;
         setHtml(split, line);
     }
-    const cashRows = qs('#h-cash-rows');
-    if (cashRows) setHtml(cashRows, (data.cash ?? []).map(cashRow).join(''));
-    const cashHead = qs('#h-cash-head');
-    if (cashHead) setHtml(cashHead, cashHeading(data));
-
+    // refreshTable below redraws the Cash table along with the holdings.
     const accountsBox = qs('#h-accounts');
     if (accountsBox) {
         setHtml(accountsBox, data.accounts.filter((a) => a.holdingCount > 0).map(accountCard).join(''));
