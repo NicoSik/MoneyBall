@@ -205,4 +205,21 @@ class DnbBeholdningParserTest {
         assertEquals(2, export.holdings().size());
         assertNull(export.holdings().get(1).isin());
     }
+
+    @Test
+    void onlyTheFundSheetsHoldFunds() {
+        Map<String, String[][]> sheets = new LinkedHashMap<>();
+        sheets.put("share", new String[][] {HEADER,
+                row("NO0010000001", "MOWI ASA", "100", "46174", "150.0", "15000.0")});
+        sheets.put("bond", new String[][] {HEADER,
+                row("NO0010000003", "NORDIC BOND 2030", "10", "46174", "1000.0", "10000.0")});
+        sheets.put("interestFund", new String[][] {HEADER,
+                row("NO0010000004", "Rentefond A", "10", "46174", "1000.0", "10000.0")});
+        sheets.put("equityFund", new String[][] {HEADER,
+                row("NO0010582984", "Indeksfond A", "20", "46174", "850.0", "17000.0")});
+
+        assertEquals(List.of("Rentefond A", "Indeksfond A"),
+                parser.parse("b.xlsx", Workbooks.workbook(sheets)).holdings().stream()
+                        .filter(ParsedHolding::fund).map(ParsedHolding::name).toList());
+    }
 }

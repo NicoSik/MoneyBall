@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -110,11 +111,14 @@ public final class DnbBeholdningParser implements BrokerParser {
         LocalDate asOf = null;
         boolean recognised = false;
 
-        for (List<List<String>> rows : sheets.values()) {
+        for (Map.Entry<String, List<List<String>>> sheet : sheets.entrySet()) {
+            List<List<String>> rows = sheet.getValue();
             if (!isHoldingsSheet(rows)) {
                 continue;
             }
             recognised = true;
+            // interestFund and equityFund; the sheet is all that says so.
+            boolean fund = sheet.getKey().trim().toLowerCase(Locale.ROOT).endsWith("fund");
 
             Map<String, Integer> columns = XlsxReader.headerIndex(rows.get(0));
             int nameIdx = columns.get(COL_NAME);
@@ -139,7 +143,7 @@ public final class DnbBeholdningParser implements BrokerParser {
                 String isin = isinIdx == null ? null : XlsxReader.at(row, isinIdx);
 
                 holdings.add(new ParsedHolding(name, null, isin, CURRENCY, quantity, null,
-                        priceInNok(quantity, price, value), value, value));
+                        priceInNok(quantity, price, value), value, value, fund, null));
                 asOf = later(asOf, dateIdx == null ? null : date(XlsxReader.at(row, dateIdx)));
             }
         }

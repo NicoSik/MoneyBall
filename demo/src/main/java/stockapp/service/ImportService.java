@@ -18,7 +18,9 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -64,6 +66,9 @@ public final class ImportService {
      * @param status     CONFIRMED, NEEDS_REVIEW or UNRESOLVED
      * @param knownAlias true when this broker's label was already mapped, in
      *                   which case no lookup happened at all
+     * @param fund       true for a mutual fund, which is filed in
+     *                   {@link Preview#fundAccountName}
+     * @param valueAsOf  the date the value is from, null for the preview's own
      */
     public record PreviewRow(int index,
                              String name,
@@ -79,12 +84,23 @@ public final class ImportService {
                              String resolvedName,
                              Double livePrice,
                              String note,
-                             boolean knownAlias) {
+                             boolean knownAlias,
+                             boolean fund,
+                             LocalDate valueAsOf) {
     }
 
+    /**
+     * @param fundAccountName where the fund rows go. Funds have their own
+     *                        account, so that an export listing only shares
+     *                        cannot replace them.
+     * @param dropped         funds held there now that this file leaves out, and
+     *                        that importing it would therefore remove
+     */
     public record Preview(String id,
                           String broker,
                           String accountName,
+                          String fundAccountName,
+                          List<String> dropped,
                           String sourceFile,
                           LocalDate asOf,
                           List<PreviewRow> rows,
@@ -110,62 +126,65 @@ public final class ImportService {
     /**
      * One fund, typed in by hand.
      *
-     * <p>Not every fund can be imported. DNB's asset-class export has
-     * equityFund and interestFund sheets, but its Norwegian report is shares
-     * only and Nordnet's export has no fund rows at all - so a fund held there
-     * is invisible, and with it roughly a third of the portfolio, until it is
-     * entered here.
+     * <p>Most funds cannot be imported. Nordnet's export has no fund rows, and
+     * DNB's asset-class export has fund sheets that may be empty, so a fund is
+     * invisible until it is entered here.
      *
-     * @param isin  optional, and the only unambiguous identifier: a fund search
-     *              returns six share classes that differ by one letter
-     * @param units what a NAV is derived from, so the price check can tell those
-     *              classes apart. Without it a fund can only be carried at the
-     *              value given, never priced.
+     * @param isin      optional, and the only unambiguous identifier: share
+     *                  classes differ by one letter and can be 2% apart
+     * @param units     required: the NAV is value over units, and a live value
+     *                  is NAV times units
+     * @param valueAsOf the date the value is from, null for today
      */
     public record ManualFund(String name, String isin, BigDecimal units,
-                             BigDecimal valueNok, BigDecimal costBasisNok) {
+                             BigDecimal valueNok, BigDecimal costBasisNok, LocalDate valueAsOf) {
     }
 
     /**
      * Resolves hand-entered funds without writing anything.
      *
      * <p>The result is an ordinary {@link Preview}, so these go through exactly
-     * the same confirm, re-map, skip and commit path as an imported file. A
-     * fund is not a special kind of holding once it has been identified.
+     * the same confirm, re-map, skip and commit path as an imported file.
      */
     public Preview previewFunds(String accountName, String broker, List<ManualFund> funds) {
         if (funds == null || funds.isEmpty()) {
             throw new ImportException("No funds were entered.");
         }
-        List<ParsedHolding> holdings = new ArrayList<>(funds.size());
-        for (ManualFund fund : funds) {
-            if (fund.name() == null || fund.name().isBlank()) {
-                throw new ImportException("Every fund needs a name.");
-            }
-            if (fund.valueNok() == null || fund.valueNok().signum() <= 0) {
-                throw new ImportException("\"%s\" needs a value.".formatted(fund.name().trim()));
-            }
-            BigDecimal units = fund.units();
-            // Value over units is the NAV, which is what identifies the share
-            // class - the same derivation that resolves DNB's shares, which
-            // also arrive without a price column.
-            BigDecimal nav = units == null || units.signum() == 0
-                    ? null
-                    : fund.valueNok().divide(units, 6, RoundingMode.HALF_UP);
-            BigDecimal avgCost = fund.costBasisNok() == null || units == null || units.signum() == 0
-                    ? null
-                    : fund.costBasisNok().divide(units, 6, RoundingMode.HALF_UP);
+        LocalDate today = LocalDate.now();
+        List<ParsedHolding> holdings = funds.stream().map(fund -> holdingFor(fund, today)).toList();
 
-            holdings.add(new ParsedHolding(
-                    fund.name().trim(),
-                    null,
-                    fund.isin() == null || fund.isin().isBlank() ? null : fund.isin().trim(),
-                    FUND_CURRENCY, units, avgCost, nav, fund.valueNok(), fund.valueNok()));
-        }
-
-        ParsedExport export = new ParsedExport(broker, LocalDate.now(),
+        ParsedExport export = new ParsedExport(broker, today,
                 "entered by hand", holdings, null);
         return resolveInto(export, accountName);
+    }
+
+    /** A typed fund as a row to resolve; refused when it could not be stored or priced. */
+    static ParsedHolding holdingFor(ManualFund fund, LocalDate today) {
+        if (fund.name() == null || fund.name().isBlank()) {
+            throw new ImportException("Every fund needs a name.");
+        }
+        String name = fund.name().trim();
+        if (fund.valueNok() == null || fund.valueNok().signum() <= 0) {
+            throw new ImportException("\"%s\" needs a value.".formatted(name));
+        }
+        if (fund.units() == null || fund.units().signum() <= 0) {
+            throw new ImportException("\"%s\" needs its number of units.".formatted(name));
+        }
+        String isin = fund.isin() == null || fund.isin().isBlank()
+                ? null : fund.isin().trim().toUpperCase(Locale.ROOT);
+        if (isin != null && !InstrumentResolver.isIsin(isin)) {
+            throw new ImportException("\"%s\" is not an ISIN. It has 12 characters, like NO0010582984."
+                    .formatted(isin));
+        }
+        if (fund.valueAsOf() != null && fund.valueAsOf().isAfter(today)) {
+            throw new ImportException("\"%s\" has a value from the future.".formatted(name));
+        }
+        BigDecimal nav = fund.valueNok().divide(fund.units(), 6, RoundingMode.HALF_UP);
+        BigDecimal avgCost = fund.costBasisNok() == null
+                ? null : fund.costBasisNok().divide(fund.units(), 6, RoundingMode.HALF_UP);
+        return new ParsedHolding(name, null, isin, FUND_CURRENCY, fund.units(), avgCost, nav,
+                fund.valueNok(), fund.valueNok(), true,
+                today.equals(fund.valueAsOf()) ? null : fund.valueAsOf());
     }
 
     /**
@@ -193,13 +212,15 @@ public final class ImportService {
                 rows.add(new PreviewRow(i, holding.name(), holding.ticker(), holding.isin(), holding.currency(),
                         holding.quantity(), holding.avgCost(), holding.lastPrice(), holding.valueNok(),
                         "CONFIRMED", known.get().symbol(), known.get().name(), null,
-                        "Previously mapped", true));
+                        "Previously mapped", true, holding.fund(), holding.valueAsOf()));
                 confirmed++;
                 continue;
             }
 
-            InstrumentResolver.Resolution resolution = resolver.resolve(
-                    holding.ticker(), holding.isin(), holding.name(), holding.currency(), holding.lastPrice());
+            InstrumentResolver.Resolution resolution = holding.fund()
+                    ? resolver.resolveFund(holding.isin(), holding.name(), holding.currency(), holding.lastPrice())
+                    : resolver.resolve(holding.ticker(), holding.isin(), holding.name(), holding.currency(),
+                            holding.lastPrice());
 
             switch (resolution.status()) {
                 case CONFIRMED -> confirmed++;
@@ -209,15 +230,20 @@ public final class ImportService {
             rows.add(new PreviewRow(i, holding.name(), holding.ticker(), holding.isin(), holding.currency(),
                     holding.quantity(), holding.avgCost(), holding.lastPrice(), holding.valueNok(),
                     resolution.status().name(), resolution.symbol(), resolution.name(),
-                    resolution.livePrice(), resolution.note(), false));
+                    resolution.livePrice(), resolution.note(), false, holding.fund(), holding.valueAsOf()));
         }
 
+        // Typed funds name their own account and are always sent complete, so
+        // one missing there was removed on purpose.
+        boolean typed = accountName != null && !accountName.isBlank();
+        String account = typed ? accountName.trim() : defaultAccountName(export.broker());
+        String fundAccount = typed ? account : account + " Fond";
         Preview preview = new Preview(
                 UUID.randomUUID().toString(),
                 export.broker(),
-                accountName != null && !accountName.isBlank()
-                        ? accountName.trim()
-                        : defaultAccountName(export.broker()),
+                account,
+                fundAccount,
+                typed ? List.of() : dropped(heldIn(fundAccount), rows),
                 export.sourceFile(),
                 export.asOf(),
                 rows,
@@ -229,8 +255,45 @@ public final class ImportService {
         return preview;
     }
 
+    /** The latest holdings of the named account; empty when there is none. */
+    private List<AccountRepo.StoredHolding> heldIn(String accountName) {
+        return accounts.listAccounts().stream()
+                .filter(account -> account.name().equals(accountName))
+                .findFirst()
+                .flatMap(account -> accounts.latestSnapshot(account.id()))
+                .map(snapshot -> accounts.holdings(snapshot.id()))
+                .orElse(List.of());
+    }
+
     /**
-     * Writes a previewed import.
+     * The names of the held funds that none of the file's fund rows is. Empty
+     * when the file has no funds, since it then leaves the fund account alone.
+     */
+    static List<String> dropped(List<AccountRepo.StoredHolding> held, List<PreviewRow> rows) {
+        List<PreviewRow> funds = rows.stream().filter(PreviewRow::fund).toList();
+        if (funds.isEmpty()) {
+            return List.of();
+        }
+        return held.stream()
+                .filter(holding -> funds.stream().noneMatch(row ->
+                        (holding.isin() != null && holding.isin().equalsIgnoreCase(row.isin()))
+                                || (holding.symbol() != null && holding.symbol().equalsIgnoreCase(row.symbol()))
+                                || holding.name().equalsIgnoreCase(row.name())))
+                .map(AccountRepo.StoredHolding::name)
+                .toList();
+    }
+
+    /** The rows bound for one account, gathered until the whole import is ready to write. */
+    private static final class Part {
+        private final List<AccountRepo.StoredHolding> holdings = new ArrayList<>();
+        // Kept with each holding so a match fixed later can be remembered.
+        private final Map<Integer, String> labels = new HashMap<>();
+        private BigDecimal totalNok = BigDecimal.ZERO;
+    }
+
+    /**
+     * Writes a previewed import: the fund rows to the fund account, the rest to
+     * the broker's. An account no row is bound for is not touched.
      *
      * @param overrides row index to symbol, for anything the user re-mapped or
      *                  confirmed by hand in the reconcile screen
@@ -242,12 +305,7 @@ public final class ImportService {
             throw new ImportException("That import has expired. Upload the file again.");
         }
 
-        AccountRepo.Account account = accounts.ensureAccount(
-                preview.accountName(), preview.broker(), "IMPORTED");
-
-        List<AccountRepo.StoredHolding> stored = new ArrayList<>();
-        // Kept with each holding so a match fixed later can be remembered.
-        Map<Integer, String> labels = new HashMap<>();
+        Map<String, Part> parts = new LinkedHashMap<>();
         int skipped = 0;
         for (PreviewRow row : preview.rows()) {
             if (skip != null && skip.contains(row.index())) {
@@ -278,13 +336,19 @@ public final class ImportService {
                         .orElse(row.name());
             }
 
-            InstrumentRepo.Instrument instrument = instruments.upsert(
-                    priceable ? symbol : null,
-                    name,
-                    row.currency(),
-                    guessKind(row),
-                    priceable ? "YAHOO" : "NONE",
-                    verified);
+            // A fund's doubtful match is dropped rather than stored unconfirmed:
+            // the class it names may be confirmed for another holding, and this
+            // one would then be priced as that class.
+            InstrumentRepo.Instrument instrument = row.fund()
+                    ? instruments.upsertFund(row.isin(), verified && priceable ? symbol : null,
+                            verified ? name : row.name(), row.currency(), verified && priceable)
+                    : instruments.upsert(
+                            priceable ? symbol : null,
+                            name,
+                            row.currency(),
+                            guessKind(row),
+                            priceable ? "YAHOO" : "NONE",
+                            verified);
 
             // Only remember the mapping if it was actually settled. Caching an
             // unverified guess would silently skip the price check on every
@@ -292,26 +356,50 @@ public final class ImportService {
             // match becomes permanent.
             if (verified) {
                 instruments.linkAlias(preview.broker(), aliasFor(row), instrument.id());
+                if (row.fund()) {
+                    // The fund form shows this name the next time it is edited.
+                    instruments.linkAlias(preview.broker(), instrument.name(), instrument.id());
+                }
             }
-            labels.putIfAbsent(instrument.id(), aliasFor(row));
-            stored.add(new AccountRepo.StoredHolding(
+            Part part = parts.computeIfAbsent(
+                    row.fund() ? preview.fundAccountName() : preview.accountName(), key -> new Part());
+            part.labels.putIfAbsent(instrument.id(), aliasFor(row));
+            part.totalNok = part.totalNok.add(row.valueNok());
+            part.holdings.add(new AccountRepo.StoredHolding(
                     instrument.id(), instrument.symbol(), instrument.name(), row.currency(),
                     instrument.kind(), instrument.priceSource(), instrument.verified(),
-                    row.quantity(), row.avgCost(), row.valueNok()));
+                    row.quantity(), row.avgCost(), row.valueNok(), null, null,
+                    instrument.isin(), row.valueAsOf()));
         }
 
-        if (stored.isEmpty()) {
+        if (parts.isEmpty()) {
             throw new ImportException("Every row was skipped; there is nothing to import.");
         }
 
-        int snapshotId = accounts.writeSnapshot(
-                account.id(), preview.asOf(), preview.sourceFile(), preview.totalNok(),
-                preview.costBasisNok(), stored, labels);
+        int accountId = 0;
+        int snapshotId = 0;
+        int imported = 0;
+        for (Map.Entry<String, Part> entry : parts.entrySet()) {
+            Part part = entry.getValue();
+            AccountRepo.Account account = accounts.ensureAccount(entry.getKey(), preview.broker(), "IMPORTED");
+            boolean only = preview.rows().stream().map(PreviewRow::fund).distinct().count() == 1;
+            int written = accounts.writeSnapshot(
+                    account.id(), preview.asOf(), preview.sourceFile(),
+                    only ? preview.totalNok() : part.totalNok,
+                    only ? preview.costBasisNok() : null, part.holdings, part.labels);
+            if (imported == 0) {
+                accountId = account.id();
+                snapshotId = written;
+            }
+            imported += part.holdings.size();
+        }
         pending.invalidate(previewId);
 
-        return new Result(account.id(), account.name(), snapshotId, stored.size(), skipped, preview.totalNok());
+        return new Result(accountId, String.join(" and ", parts.keySet()), snapshotId, imported, skipped,
+                preview.totalNok());
     }
 
+    /** @param accountId the first account written; {@code accountName} names every one */
     public record Result(int accountId, String accountName, int snapshotId,
                          int imported, int skipped, BigDecimal totalNok) {
     }
@@ -370,8 +458,10 @@ public final class ImportService {
 
         String name = quote.name() != null && !quote.name().isBlank() ? quote.name() : holding.name();
         // Picked by hand, so verified - exactly as on the preview screen.
-        InstrumentRepo.Instrument chosen = instruments.upsert(
-                quote.symbol(), name, holding.currency(), current.kind(), "YAHOO", true);
+        InstrumentRepo.Instrument chosen = "FUND".equals(current.kind())
+                ? instruments.upsertFund(current.isin(), quote.symbol(), name, holding.currency(), true)
+                : instruments.upsert(quote.symbol(), name, holding.currency(),
+                        "OTHER".equals(current.kind()) ? "STOCK" : current.kind(), "YAHOO", true);
         int moved = chosen.id() == current.id()
                 ? 1  // the guess was right; confirming it is the whole fix
                 : remap(accountId, current.id(), chosen.id(), quote.symbol());
@@ -449,11 +539,20 @@ public final class ImportService {
     private Optional<InstrumentRepo.Instrument> findKnown(String broker, ParsedHolding holding) {
         for (String key : aliasKeys(holding.isin(), holding.ticker(), holding.name())) {
             Optional<InstrumentRepo.Instrument> known = instruments.findByAlias(broker, key);
-            if (known.isPresent() && known.get().verified()) {
+            if (known.isPresent() && known.get().verified() && stillSame(known.get(), holding)) {
                 return known;
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Whether a remembered match still holds. A fund's name is shared by its
+     * share classes, so a match remembered by name does not stand against an
+     * ISIN it was not made with. Shares keep theirs whatever the ISIN.
+     */
+    static boolean stillSame(InstrumentRepo.Instrument known, ParsedHolding holding) {
+        return !holding.fund() || holding.isin() == null || holding.isin().equalsIgnoreCase(known.isin());
     }
 
     /** The label a confirmed row is remembered under. */
@@ -469,14 +568,14 @@ public final class ImportService {
         };
     }
 
-    /** ETFs are worth distinguishing; anything unpriceable is treated as a fund. */
+    /** For rows that are not funds. ETFs are worth distinguishing; an unmatched row could be anything. */
     private static String guessKind(PreviewRow row) {
         String name = (row.resolvedName() != null ? row.resolvedName() : row.name()).toUpperCase();
         if (name.contains("ETF")) {
             return "ETF";
         }
         if (row.symbol() == null || row.symbol().isBlank()) {
-            return "FUND";
+            return "OTHER";
         }
         return "STOCK";
     }

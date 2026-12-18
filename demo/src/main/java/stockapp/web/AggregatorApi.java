@@ -24,6 +24,8 @@ import stockapp.yahoo.YahooClient;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -150,7 +152,8 @@ public final class AggregatorApi {
                     text(fund, "isin"),
                     decimal(fund, "units"),
                     decimal(fund, "valueNok"),
-                    decimal(fund, "costBasisNok")));
+                    decimal(fund, "costBasisNok"),
+                    date(fund, "valueAsOf")));
         }
         ctx.json(imports.previewFunds(accountName, broker, funds));
     }
@@ -160,12 +163,24 @@ public final class AggregatorApi {
                 ? json.get(field).getAsString() : null;
     }
 
+    private static LocalDate date(JsonObject json, String field) {
+        String raw = text(json, field);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException e) {
+            throw new BadRequest("\"" + field + "\" is not a date: " + raw);
+        }
+    }
+
     /** Blank means "not given", which is different from zero. */
     private static BigDecimal decimal(JsonObject json, String field) {
         if (!json.has(field) || json.get(field).isJsonNull()) {
             return null;
         }
-        String raw = json.get(field).getAsString().trim().replace(",", ".").replace(" ", "");
+        String raw = json.get(field).getAsString().replaceAll("[\\s\\u00A0\\u202F]", "").replace(",", ".");
         if (raw.isEmpty()) {
             return null;
         }
