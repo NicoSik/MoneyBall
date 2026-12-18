@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="dark light">
-    <meta name="description" content="Live market watchlists, charts and a local paper portfolio.">
-    <title>Ticker</title>
+    <meta name="description" content="Your holdings, bank balances and what a home would cost, in one place.">
+    <title>Moneyball</title>
 
     <!--
       The theme is applied before the stylesheets paint. Doing this in a module
@@ -34,38 +34,24 @@
 <body>
     <div class="app">
         <header class="topbar">
-            <a class="brand" href="/" data-link>
+            <a class="brand" href="/holdings" data-link>
                 <svg class="brand__mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M3 17.5 9 11l4 4 8-9" stroke="currentColor" stroke-width="2.2"
                           stroke-linecap="round" stroke-linejoin="round"/>
                     <path d="M16 6h5v5" stroke="currentColor" stroke-width="2.2"
                           stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                <span>Ticker</span>
+                <span>Moneyball</span>
             </a>
 
             <nav class="topbar__nav" aria-label="Primary">
                 <a class="nav-link" href="/holdings" data-link data-route="holdings">Holdings</a>
                 <a class="nav-link" href="/housing" data-link data-route="housing">Housing</a>
-                <a class="nav-link" href="/portfolio" data-link data-route="portfolio">Paper</a>
             </nav>
 
             <div class="topbar__spacer"></div>
 
-            <button type="button" class="search-trigger" id="search-trigger"
-                    aria-label="Search stocks">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/>
-                    <path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                </svg>
-                <span>Search stocks</span>
-                <kbd>Ctrl K</kbd>
-            </button>
 
-            <output class="market-pill" id="market-pill" data-session="UNKNOWN" title="US equities session">
-                <span class="market-pill__dot" aria-hidden="true"></span>
-                <span id="market-pill-text">Loading</span>
-            </output>
 
             <button type="button" class="icon-button" id="palette-toggle"
                     aria-label="Toggle colour-blind-safe palette" title="Colour-blind-safe palette">
@@ -84,36 +70,13 @@
             </button>
         </header>
 
-        <aside class="rail" aria-label="Watchlist">
-            <div class="rail__header">
-                <h2 class="rail__title" id="rail-title">Watchlist</h2>
-                <span class="rail__count" id="rail-count"></span>
-            </div>
-            <div class="watchlist" id="watchlist" role="list"></div>
-        </aside>
 
         <main class="main" id="main" tabindex="-1">
             <div class="empty">
                 <p class="empty__title">Loading</p>
-                <p class="note">Connecting to the market data feed.</p>
+                <p class="note">Loading your holdings.</p>
             </div>
         </main>
-    </div>
-
-    <!-- Search palette --------------------------------------------------- -->
-    <div class="palette-backdrop" id="palette-backdrop" hidden>
-        <div class="palette" role="dialog" aria-modal="true" aria-label="Search stocks">
-            <input type="text" class="palette__input" id="palette-input"
-                   placeholder="Search by ticker or company…" autocomplete="off"
-                   spellcheck="false" role="combobox" aria-expanded="true"
-                   aria-controls="palette-results" aria-autocomplete="list">
-            <div class="palette__results" id="palette-results" role="listbox" aria-label="Search results"></div>
-            <div class="palette__hint">
-                <span><strong>↑↓</strong> navigate</span>
-                <span><strong>↵</strong> open</span>
-                <span><strong>esc</strong> close</span>
-            </div>
-        </div>
     </div>
 
     <div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>

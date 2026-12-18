@@ -38,21 +38,6 @@ public final class Config {
     public static final String DB_PASSWORD = get("DB_PASSWORD", "");
     public static final int DB_POOL_SIZE = getInt("DB_POOL_SIZE", 8);
 
-    // --- Alpaca -------------------------------------------------------------
-    /** Trading API: account, assets, market clock. */
-    public static final String API_URL = trimTrailingSlash(get("API_URL", "https://paper-api.alpaca.markets"));
-    /** Market data API: bars, snapshots. Separate host from the trading API. */
-    public static final String DATA_URL = trimTrailingSlash(get("DATA_URL", "https://data.alpaca.markets"));
-    public static final String API_KEY_ID = get("API_KEY_ID", "");
-    public static final String API_SECRET_KEY = get("API_SECRET_KEY", "");
-
-    /**
-     * Market data feed. "sip" is the full consolidated tape and requires a paid
-     * data subscription; "iex" is the free single-exchange feed. Defaults to
-     * sip with an automatic fallback to iex if the account is not entitled.
-     */
-    public static final String DATA_FEED = get("DATA_FEED", "sip");
-
     // --- eToro --------------------------------------------------------------
     /**
      * Static keys from Settings &gt; Trading &gt; API Key Management. Read
@@ -84,60 +69,35 @@ public final class Config {
      * Where the bank sends the browser after BankID. It must also be registered
      * on the application in the control panel. If Enable Banking will not take
      * a localhost address, register https://enablebanking.com/ there and here,
-     * and paste the address you land on into Ticker instead.
+     * and paste the address you land on into Moneyball instead.
      */
     public static final String ENABLE_BANKING_REDIRECT_URL = get("ENABLE_BANKING_REDIRECT_URL",
             "http://localhost:" + SERVER_PORT + "/api/holdings/banks/callback");
-
-    // --- Behaviour ----------------------------------------------------------
-    /** Virtual starting cash for the local paper portfolio. */
-    public static final String PAPER_STARTING_CASH = get("PAPER_STARTING_CASH", "100000");
-    /** Seconds a quote/candle response is reused before Alpaca is called again. */
-    public static final int QUOTE_CACHE_SECONDS = getInt("QUOTE_CACHE_SECONDS", 15);
-    public static final int CANDLE_CACHE_SECONDS = getInt("CANDLE_CACHE_SECONDS", 60);
-    /** Set false to skip the (slow) full asset-universe refresh on boot. */
-    public static final boolean SYNC_ASSETS_ON_START = getBool("SYNC_ASSETS_ON_START", false);
 
     private Config() {
     }
 
     /**
-     * Fails fast with an actionable message when credentials are missing, and
-     * prints a startup summary that never contains a secret.
+     * Warns about settings that will fail later. Nothing is required: eToro and
+     * bank balances hide themselves when their keys are absent.
      */
     public static void validate() {
-        if (API_KEY_ID.isBlank() || API_SECRET_KEY.isBlank()) {
-            throw new IllegalStateException("""
-                    Alpaca credentials are missing.
-
-                    Create a .env file in the project root (copy .env.example) and set:
-                      API_KEY_ID=<your key id>
-                      API_SECRET_KEY=<your secret key>
-
-                    Keys come from https://app.alpaca.markets/paper/dashboard/overview
-                    """);
-        }
         if (DB_PASSWORD.isBlank()) {
             log.warn("DB_PASSWORD is empty; the database connection will likely fail.");
         }
     }
 
+    /** The startup configuration. Never contains a secret. */
     public static String summary() {
         return """
                   database : %s (user %s, pool %d)
-                  trading  : %s
-                  data     : %s (feed %s)
-                  key id   : %s
+                  eToro    : %s
+                  banks    : %s
                   port     : %d"""
-                .formatted(DB_URL, DB_USERNAME, DB_POOL_SIZE, API_URL, DATA_URL, DATA_FEED, maskedKeyId(), SERVER_PORT);
-    }
-
-    private static String maskedKeyId() {
-        if (API_KEY_ID.isBlank()) {
-            return "NOT SET";
-        }
-        int keep = Math.min(4, API_KEY_ID.length());
-        return "*".repeat(Math.max(0, API_KEY_ID.length() - keep)) + API_KEY_ID.substring(API_KEY_ID.length() - keep);
+                .formatted(DB_URL, DB_USERNAME, DB_POOL_SIZE,
+                        ETORO_API_KEY.isBlank() ? "off" : "on",
+                        ENABLE_BANKING_APP_ID.isBlank() ? "off" : "on",
+                        SERVER_PORT);
     }
 
     // --- Lookup -------------------------------------------------------------

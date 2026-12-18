@@ -2,20 +2,12 @@
 
 The logic of both halves of the app, between `web/` and `repo/`.
 
-- **Paper trading:** `MarketData` (quotes, charts, sparklines), `AlpacaSync`
-  (asset list and daily bars into the database), `PortfolioService`,
-  `AlertService`.
 - **Holdings:** `ImportService` (file → preview → snapshot), `EtoroSyncService`,
   `FxService`, `Valuation` + `ValuationService`, and `HoldingsHistorySync`.
 - **Both:** `Scheduler` runs the background jobs for each half.
 
 ## What's inside
 
-Paper trading:
-- **`MarketData`** — `quotes(symbols)` and `quote(symbol)` (cached, batched), `candles(stock, range)` (chart series, falling back to stored daily bars), `sparklines(symbols)`, `clock()`, `downsample(bars, n)`.
-- **`AlpacaSync`** — `syncAssets()` refreshes the asset table; `backfillDaily(stock, from)` stores daily bars; `ensureDailyCoverage(stock, from)` fetches only what is missing.
-- **`PortfolioService`** — `summary()`, `buy` / `sell` (fill at the last trade), `history(range)` (value curve rebuilt from the trade log), `positionFor(stock)`, `trades(limit)`, `reset()`.
-- **`AlertService`** — `evaluate()` fires every pending alert whose threshold was crossed.
 
 Holdings:
 - **`ImportService`** — `preview(filename, bytes)` parses and resolves without writing; `previewFunds(account, broker, funds)` does the same for hand-entered funds; `commit(previewId, overrides, skip)` writes the snapshot and remembers settled matches. `aliasKeys(isin, ticker, name)` is the order a row's labels are remembered and looked up in. `fixMatch(accountId, instrumentId, symbol)` gives a holding that was not settled at import its symbol afterwards, refusing a listing in another currency, and remembers it for the next import.
@@ -28,7 +20,7 @@ Holdings:
 - **`HoldingsHistorySync`** — `refreshInBackground()` / `refresh()` fetch the closes and rates the history is missing; `missing(need, stored, today)` decides which date ranges those are.
 
 Shared:
-- **`Scheduler`** — `start()` / `close()`: alerts every minute; once a day, end-of-day bars, the asset sync, and the holdings day (eToro and bank syncs when configured, then the history refresh). `runHoldingsDay(…)` keeps a failed sync from skipping the others or the refresh.
+- **`Scheduler`** — `start()` / `close()`: once a day after the US close, the holdings day (eToro and bank syncs when configured, then the history refresh). `runHoldingsDay(…)` keeps a failed sync from skipping the others or the refresh.
 - **`Cache`** — a small TTL map: `get(key, ttl, loader)`, `peek`, `peekStale`, `put`, `invalidate`.
 
 ## Not here

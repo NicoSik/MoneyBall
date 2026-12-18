@@ -37,3 +37,10 @@ startup, each in its own transaction, and records them in `schema_migration`.
 - Write migrations so they can be re-read safely — `IF NOT EXISTS`, explicit
   constraint names.
 - One migration, one purpose. Name it for what it does.
+
+V001–V006 created the paper-trading tables (`stock`, `stock_price`,
+`watchlist`, `watchlist_item`, `portfolio`, `position`, `trade`,
+`price_alert`). Paper trading moved to the separate Ticker app, and nothing
+here reads those tables any more. They are not dropped: Ticker uses the same
+default database (`DB_URL`), and a drop here would delete its data. Give the
+two apps separate databases before dropping them in a new migration.

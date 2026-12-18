@@ -3,12 +3,7 @@ package stockapp.service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import stockapp.model.Stock;
-import stockapp.repo.StockRepo;
-import stockapp.repo.WatchlistRepo;
-
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -21,17 +16,11 @@ import java.util.concurrent.TimeUnit;
 /**
  * Background jobs.
  *
- * <p>Four of them:
- * <ul>
- *   <li><b>alerts</b> - every minute, so a crossed threshold is noticed while
- *       the user is looking at something else</li>
- *   <li><b>end-of-day bars</b> - once daily after the close, keeping stored
- *       history current for the portfolio chart and the offline fallback</li>
- *   <li><b>holdings day</b> - once daily after the close: syncs eToro and the
- *       linked banks when they are configured, then fetches the closes and
- *       rates the holdings value history is missing</li>
- *   <li><b>asset sync</b> - once daily, picking up new listings</li>
- * </ul>
+ * <p>One of them, the <b>holdings day</b>: once daily after the US close, it
+ * syncs eToro and the linked banks when they are configured, then fetches the
+ * closes and rates the holdings value history is missing. After the US close,
+ * because that is when the last of the day's prices (US listings, eToro) are
+ * final.
  *
  * <p>Every task body is wrapped in a catch-all. A scheduled task that throws is
  * silently cancelled for the rest of the process lifetime, which is a
@@ -44,28 +33,18 @@ public final class Scheduler implements AutoCloseable {
     private static final ZoneId MARKET_ZONE = ZoneId.of("America/New_York");
     /** 20 minutes after the close, late enough for the closing print to settle. */
     private static final LocalTime END_OF_DAY_JOB = LocalTime.of(16, 20);
-    private static final LocalTime ASSET_SYNC_JOB = LocalTime.of(5, 30);
 
     private final ScheduledExecutorService executor;
-    private final AlertService alerts;
-    private final AlpacaSync alpacaSync;
-    private final StockRepo stocks;
-    private final WatchlistRepo watchlists;
     private final EtoroSyncService etoroSync;
     private final BankSyncService bankSync;
     private final HoldingsHistorySync historySync;
 
-    public Scheduler(AlertService alerts, AlpacaSync alpacaSync, StockRepo stocks, WatchlistRepo watchlists,
-                     EtoroSyncService etoroSync, BankSyncService bankSync, HoldingsHistorySync historySync) {
-        this.alerts = alerts;
-        this.alpacaSync = alpacaSync;
-        this.stocks = stocks;
-        this.watchlists = watchlists;
+    public Scheduler(EtoroSyncService etoroSync, BankSyncService bankSync, HoldingsHistorySync historySync) {
         this.etoroSync = etoroSync;
         this.bankSync = bankSync;
         this.historySync = historySync;
-        this.executor = Executors.newScheduledThreadPool(2, runnable -> {
-            Thread thread = new Thread(runnable, "ticker-scheduler");
+        this.executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "moneyball-scheduler");
             // Daemon: a background job must never keep the JVM alive on Ctrl-C.
             thread.setDaemon(true);
             return thread;
@@ -73,18 +52,8 @@ public final class Scheduler implements AutoCloseable {
     }
 
     public void start() {
-        executor.scheduleWithFixedDelay(
-                guarded("alerts", this::evaluateAlerts), 30, 60, TimeUnit.SECONDS);
-
-        scheduleDaily("end-of-day bars", END_OF_DAY_JOB, this::refreshWatchedHistory);
         scheduleDaily("holdings day", END_OF_DAY_JOB, this::holdingsDay);
-        scheduleDaily("asset sync", ASSET_SYNC_JOB, alpacaSync::syncAssets);
-
-        log.info("Alerts every 60s; daily jobs at {} and {} {}", END_OF_DAY_JOB, ASSET_SYNC_JOB, MARKET_ZONE.getId());
-    }
-
-    private void evaluateAlerts() {
-        alerts.evaluate();
+        log.info("Holdings day runs daily at {} {}", END_OF_DAY_JOB, MARKET_ZONE.getId());
     }
 
     /**
@@ -125,20 +94,6 @@ public final class Scheduler implements AutoCloseable {
             }
         }
         historyRefresh.run();
-    }
-
-    /** Tops up stored daily bars for everything the user watches or holds. */
-    private void refreshWatchedHistory() {
-        List<String> symbols = watchlists.allSymbols();
-        LocalDate from = LocalDate.now().minusDays(10);
-        int updated = 0;
-        for (String symbol : symbols) {
-            Stock stock = stocks.findBySymbol(symbol).orElse(null);
-            if (stock != null && alpacaSync.backfillDaily(stock, from) > 0) {
-                updated++;
-            }
-        }
-        log.info("End-of-day refresh touched {} of {} watched symbols", updated, symbols.size());
     }
 
     /**

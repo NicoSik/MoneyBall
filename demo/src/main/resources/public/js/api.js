@@ -64,31 +64,6 @@ const query = (params) => {
 const post = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
 
 export const api = {
-    meta: () => request('/api/meta'),
-    clock: () => request('/api/market/clock'),
-
-    search: (q, signal) => request(`/api/search${query({ q, limit: 12 })}`, { signal }),
-    quotes: (symbols) => request(`/api/quotes${query({ symbols: symbols.join(',') })}`),
-    /** Quote + sparkline for many symbols in one round trip. */
-    rows: (symbols) => (symbols.length ? request(`/api/rows${query({ symbols: symbols.join(',') })}`) : []),
-
-    stock: (symbol) => request(`/api/stocks/${encodeURIComponent(symbol)}`),
-    candles: (symbol, range, signal) =>
-        request(`/api/stocks/${encodeURIComponent(symbol)}/candles${query({ range })}`, { signal }),
-
-    watchlists: () => request('/api/watchlists'),
-    createWatchlist: (name) => post('/api/watchlists', { name }),
-    deleteWatchlist: (id) => request(`/api/watchlists/${id}`, { method: 'DELETE' }),
-    addToWatchlist: (id, symbol) => post(`/api/watchlists/${id}/items`, { symbol }),
-    removeFromWatchlist: (id, symbol) =>
-        request(`/api/watchlists/${id}/items/${encodeURIComponent(symbol)}`, { method: 'DELETE' }),
-
-    portfolio: () => request('/api/portfolio'),
-    portfolioHistory: (range) => request(`/api/portfolio/history${query({ range })}`),
-    trades: (limit = 25) => request(`/api/portfolio/trades${query({ limit })}`),
-    order: (symbol, side, quantity) => post('/api/portfolio/orders', { symbol, side, quantity }),
-    resetPortfolio: () => post('/api/portfolio/reset'),
-
     // --- Multi-broker aggregator (real holdings, NOK) ----------------------
     holdings: () => request('/api/holdings'),
     holdingsHistory: () => request('/api/holdings/history'),
@@ -120,8 +95,4 @@ export const api = {
     housing: (inputs, signal) =>
         request('/api/housing/calculate', { method: 'POST', body: JSON.stringify(inputs), signal }),
 
-    alerts: () => request('/api/alerts'),
-    createAlert: (symbol, direction, threshold) => post('/api/alerts', { symbol, direction, threshold }),
-    deleteAlert: (id) => request(`/api/alerts/${id}`, { method: 'DELETE' }),
-    evaluateAlerts: () => post('/api/alerts/evaluate'),
 };

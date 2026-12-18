@@ -5,11 +5,6 @@ from the pool per query.
 
 ## What's inside
 
-Paper trading:
-- **`StockRepo`** — the US asset table and daily bars. `findBySymbol`, `findBySymbols` (many in one query), `findById`, `search(term, limit)` (ranked), `upsertAssets`, `saveDailyBars`, `dailyBars(stockId, from)`, `latestStoredCloses`, `count`.
-- **`WatchlistRepo`** — `listAll`, `find`, `create`, `rename`, `delete`, `addItem`, `removeItem`, `reorder`, and `allSymbols` (everything worth pre-fetching).
-- **`PortfolioRepo`** — `executeTrade(…)` locks, checks and writes a fill, or throws `TradeRejected`. Also `positions`, `trades`, `tradeLots` (every fill, for rebuilding history), `totalRealizedPnl`, `ensurePortfolio`, `load`, `reset`.
-- **`AlertRepo`** — `create`, `listAll`, `find`, `delete`, `pending()` (unfired, with symbol), `markTriggered(id, price)` (fires once).
 
 Holdings:
 - **`AccountRepo`** — `ensureAccount`, `listAccounts`, `findAccount`, `writeSnapshot(…)` (replaces that date's snapshot in one transaction, with each imported row's label), `snapshots(accountId)` (oldest first), `latestSnapshot`, `holdings(snapshotId)`, `label(snapshotId, instrumentId)`, and `remapInstrument(accountId, from, to)`, which moves one account's holdings to another instrument in every snapshot.
@@ -20,8 +15,7 @@ Holdings:
 
 ## Not here
 
-- Business rules that are not about storage. The exception is the paper-trade
-  check, which must happen inside the transaction that writes the trade.
+- Business rules that are not about storage.
 
 ## Rules
 
@@ -31,8 +25,5 @@ Holdings:
   account; it never edits holdings in place. Re-importing a date replaces it.
   The one exception is `remapInstrument`: fixing a holding's match changes
   which instrument it is, not what the broker reported.
-- **Trades lock first.** `PortfolioRepo` takes `SELECT … FOR UPDATE` on the
-  portfolio and position rows before checking buying power, so two concurrent
-  orders cannot both pass.
 - Schema changes are new migrations in `resources/db/migration/`, never edits
   here alone.
