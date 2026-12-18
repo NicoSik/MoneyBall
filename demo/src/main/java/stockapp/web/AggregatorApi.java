@@ -293,7 +293,7 @@ public final class AggregatorApi {
                 <!doctype html><html lang="en"><head><meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
                 <meta name="color-scheme" content="light dark">
-                <title>Ticker</title></head>
+                <title>Moneyball</title></head>
                 <body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">
                 <h1 style="font-size:1.4rem">%s</h1><p>%s</p>
                 <p><a href="/holdings">Back to holdings</a></p></body></html>
