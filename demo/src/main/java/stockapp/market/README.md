@@ -8,6 +8,8 @@ so this is inference, and the rules below are what make it safe.
 
 **`InstrumentResolver`**
 - `resolve(ticker, isin, name, currency, expectedPrice)` — finds the symbol for one export row, trying the ISIN, then the ticker, then the name, and checks its live price against the export's. Returns a `Resolution`: confirmed, needs review, or unresolved.
+- `resolveFund(isin, name, currency, expectedNav)` — the same for a mutual fund: confirmed by its ISIN alone; a name only suggests the fund with the closest NAV, for review.
+- `isIsin(code)` — whether a code is shaped like an ISIN.
 - `describe(symbol)` — the live quote for a symbol the user picked by hand.
 - `queriesFor(name)` — what to search for: the name as given, then without a trailing share-class letter.
 - `candidates(matches, suffix)` — drops derivatives, then puts listings on the currency's exchange first.
@@ -27,5 +29,6 @@ so this is inference, and the rules below are what make it safe.
 - **The export's own price is the proof.** If the live price differs from the
   broker's by more than the tolerance, the match is refused and handed to the
   user. A plausible wrong match is worse than none.
-- **Funds are told apart by NAV.** A fund search returns several share classes;
-  value ÷ units picks the right one. An ISIN, when given, is exact.
+- **Only an ISIN confirms a fund.** Share classes share a name, two can be 2%
+  apart, and Yahoo's search leaves some out at random. So a match by name is
+  the class with the NAV closest to value ÷ units, suggested and never accepted.

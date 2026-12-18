@@ -7,6 +7,7 @@ import stockapp.yahoo.YahooClient;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.NavigableMap;
@@ -71,7 +72,7 @@ class ValuationTest {
                 new Valuation.AccountInput(ETORO_DEMO, snapshot(3, "2026-08-01", null),
                         List.of(PRACTICE)),
                 new Valuation.AccountInput(SAXO, null, List.of())
-        ), PRICES, FX, Map.of(), null);
+        ), PRICES, FX, Map.of(), null, TODAY);
     }
 
     // --- totals ---------------------------------------------------------------
@@ -142,7 +143,7 @@ class ValuationTest {
                 new Valuation.AccountInput(DNB, snapshot(2, "2026-08-10", new BigDecimal("800")),
                         List.of(DNB_FUND)),
                 new Valuation.AccountInput(BANK, snapshot(5, "2026-08-15", null), List.of(BALANCE))
-        ), PRICES, FX, Map.of(), null);
+        ), PRICES, FX, Map.of(), null, TODAY);
     }
 
     @Test
@@ -226,7 +227,7 @@ class ValuationTest {
     void noGainIsReportedWhenNothingIsMeasurable() {
         Valuation.Totals totals = Valuation.compute(List.of(
                 new Valuation.AccountInput(NORDNET, snapshot(1, "2026-08-14", null), List.of(EQNR_UNVERIFIED))
-        ), PRICES, FX, Map.of(), null);
+        ), PRICES, FX, Map.of(), null, TODAY);
         assertNull(totals.gainNok());
         assertNull(totals.costBasisNok());
     }
@@ -235,7 +236,7 @@ class ValuationTest {
 
     @Test
     void verifiedHoldingIsPricedLiveInNok() {
-        Valuation.ValuedHolding aapl = Valuation.value(AAPL, "Nordnet", PRICES, FX);
+        Valuation.ValuedHolding aapl = Valuation.value(AAPL, "Nordnet", PRICES, FX, TODAY);
         assertTrue(aapl.live());
         assertAmount("120", aapl.price());
         assertAmount("12000.00", aapl.valueNok());
@@ -247,7 +248,7 @@ class ValuationTest {
     void unverifiedMatchIsNeverPricedLive() {
         // A quote exists for EQNR.OL, but the mapping was never confirmed - an
         // unverified guess must not be allowed to move a real number.
-        Valuation.ValuedHolding eqnr = Valuation.value(EQNR_UNVERIFIED, "Nordnet", PRICES, FX);
+        Valuation.ValuedHolding eqnr = Valuation.value(EQNR_UNVERIFIED, "Nordnet", PRICES, FX, TODAY);
         assertFalse(eqnr.live());
         assertNull(eqnr.price());
         assertAmount("1500.00", eqnr.valueNok());
@@ -255,7 +256,7 @@ class ValuationTest {
 
     @Test
     void missingPriceFallsBackToTheStoredValue() {
-        Valuation.ValuedHolding aapl = Valuation.value(AAPL, "Nordnet", symbol -> null, FX);
+        Valuation.ValuedHolding aapl = Valuation.value(AAPL, "Nordnet", symbol -> null, FX, TODAY);
         assertFalse(aapl.live());
         assertAmount("9000.00", aapl.valueNok());
         assertNull(aapl.dayChangeNok(), "no price means no day change, not a flat day");
@@ -266,7 +267,7 @@ class ValuationTest {
         AccountRepo.StoredHolding verified = new AccountRepo.StoredHolding(
                 11, "EQNR.OL", "Equinor", "NOK", "STOCK", "YAHOO", true,
                 new BigDecimal("5"), null, new BigDecimal("1500"));
-        Valuation.ValuedHolding eqnr = Valuation.value(verified, "Nordnet", PRICES, FX);
+        Valuation.ValuedHolding eqnr = Valuation.value(verified, "Nordnet", PRICES, FX, TODAY);
         assertTrue(eqnr.live());
         assertAmount("2000.00", eqnr.valueNok());
         assertNull(eqnr.dayChangeNok());
@@ -277,7 +278,7 @@ class ValuationTest {
         AccountRepo.StoredHolding inYen = new AccountRepo.StoredHolding(
                 14, "AAPL", "Apple", "JPY", "STOCK", "YAHOO", true,
                 new BigDecimal("1"), null, new BigDecimal("700"));
-        Valuation.ValuedHolding holding = Valuation.value(inYen, "Nordnet", PRICES, FX);
+        Valuation.ValuedHolding holding = Valuation.value(inYen, "Nordnet", PRICES, FX, TODAY);
         assertFalse(holding.live(), "no rate means the stored value stands");
         assertAmount("700.00", holding.valueNok());
     }
@@ -417,5 +418,53 @@ class ValuationTest {
     private static void assertAmount(String expected, BigDecimal actual, String message) {
         assertEquals(0, new BigDecimal(expected).compareTo(actual),
                 (message == null ? "" : message + ": ") + "expected " + expected + " but was " + actual);
+    }
+
+    // --- the date behind a price ----------------------------------------------
+
+    private static final LocalDate TODAY = LocalDate.parse("2026-12-18");
+
+    private static long osloTime(String day) {
+        return LocalDate.parse(day).atTime(17, 30).atZone(ZoneId.of("Europe/Oslo")).toInstant().toEpochMilli();
+    }
+
+    private static Valuation.ValuedHolding valued(String kind, String quoteDay) {
+        AccountRepo.StoredHolding stored = new AccountRepo.StoredHolding(
+                20, "0P1.IR", "A fund", "NOK", kind, "YAHOO", true,
+                new BigDecimal("2"), null, new BigDecimal("190"));
+        return Valuation.value(stored, "DNB Fond", symbol ->
+                new YahooClient.Quote(symbol, 110.0, "NOK", "A fund", osloTime(quoteDay), 100.0), FX, TODAY);
+    }
+
+    @Test
+    void anOldNavIsStillLiveButItsMoveIsNotTodays() {
+        Valuation.ValuedHolding fund = valued("FUND", "2026-12-16");
+        assertTrue(fund.live());
+        assertAmount("220.00", fund.valueNok());
+        assertEquals(LocalDate.parse("2026-12-16"), fund.pricedOn());
+        assertNull(fund.dayChangeNok());
+        assertNull(fund.dayChangePercent());
+    }
+
+    @Test
+    void aNavFromTodayCountsAsTodaysMove() {
+        assertAmount("20.00", valued("FUND", "2026-12-18").dayChangeNok());
+    }
+
+    @Test
+    void aSharesLastSessionStillCounts() {
+        // Over a weekend the last session's move is what every broker shows.
+        assertAmount("20.00", valued("STOCK", "2026-12-16").dayChangeNok());
+    }
+
+    @Test
+    void anUnpricedHoldingReportsTheDateOfItsOwnValue() {
+        AccountRepo.StoredHolding stored = new AccountRepo.StoredHolding(
+                21, null, "A fund", "NOK", "FUND", "NONE", true, new BigDecimal("2"), null,
+                new BigDecimal("190"), null, null, "NO0010582984", LocalDate.parse("2026-10-01"));
+        Valuation.ValuedHolding fund = Valuation.value(stored, "DNB Fond", symbol -> null, FX, TODAY);
+        assertFalse(fund.live());
+        assertEquals(LocalDate.parse("2026-10-01"), fund.pricedOn());
+        assertEquals("NO0010582984", fund.isin());
     }
 }

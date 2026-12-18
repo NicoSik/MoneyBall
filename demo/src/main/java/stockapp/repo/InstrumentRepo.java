@@ -47,6 +47,10 @@ public final class InstrumentRepo {
         return one(SELECT + "WHERE upper(symbol) = upper(?)", ps -> ps.setString(1, symbol));
     }
 
+    public Optional<Instrument> findByIsin(String isin) {
+        return one(SELECT + "WHERE isin = ?", ps -> ps.setString(1, isin));
+    }
+
     /** The instrument a broker's own label maps to, if it has been mapped. */
     public Optional<Instrument> findByAlias(String broker, String alias) {
         String sql = """
@@ -138,6 +142,54 @@ public final class InstrumentRepo {
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("Could not update instrument " + id, e);
+        }
+    }
+
+    /**
+     * Creates or updates a fund, keyed by its ISIN where there is one, else by
+     * symbol. Only a settled match has a symbol; without one the fund is kept
+     * at the value it was entered with, and nothing already settled is undone.
+     *
+     * <p>A symbol already stored under another ISIN is left alone and a new row
+     * is added, since two ISINs are two share classes.
+     */
+    public Instrument upsertFund(String isin, String symbol, String name, String currency, boolean verified) {
+        Optional<Instrument> existing = isin == null ? Optional.empty() : findByIsin(isin);
+        if (existing.isEmpty() && symbol != null) {
+            existing = findBySymbol(symbol)
+                    .filter(found -> isin == null || found.isin() == null || found.isin().equals(isin));
+        }
+        String sql = existing.isPresent()
+                ? """
+                  UPDATE instrument
+                     SET isin = COALESCE(?, isin), symbol = COALESCE(?, symbol), name = ?, currency = ?,
+                         kind = 'FUND', price_source = CASE WHEN ? THEN 'YAHOO' ELSE price_source END,
+                         verified = verified OR ?, updated_at = now()
+                   WHERE id = ?
+                  RETURNING id
+                  """
+                : """
+                  INSERT INTO instrument (isin, symbol, name, currency, kind, price_source, verified, updated_at)
+                  VALUES (?, ?, ?, ?, 'FUND', CASE WHEN ? THEN 'YAHOO' ELSE 'NONE' END, ?, now())
+                  RETURNING id
+                  """;
+        try (Connection conn = db.connection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, isin);
+            ps.setString(2, symbol);
+            ps.setString(3, name);
+            ps.setString(4, currency);
+            ps.setBoolean(5, symbol != null);
+            ps.setBoolean(6, verified);
+            if (existing.isPresent()) {
+                ps.setInt(7, existing.get().id());
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return findById(rs.getInt("id")).orElseThrow();
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Could not save fund " + name + ": " + e.getMessage(), e);
         }
     }
 

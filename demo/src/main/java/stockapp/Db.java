@@ -53,6 +53,7 @@ public final class Db implements AutoCloseable {
             "V012__bank_links.sql",
             "V013__holding_label.sql",
             "V014__bank_account_product.sql",
+            "V015__holding_value_date.sql",
     };
 
     private final HikariDataSource dataSource;

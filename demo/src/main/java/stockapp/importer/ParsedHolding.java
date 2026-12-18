@@ -1,6 +1,7 @@
 package stockapp.importer;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * One row of a broker export, normalised.
@@ -19,6 +20,9 @@ import java.math.BigDecimal;
  *                  what {@link stockapp.market.InstrumentResolver} verifies a
  *                  resolved symbol against, so it is the single most valuable
  *                  column in either file.
+ * @param fund      true for a mutual fund, which is matched, stored and filed
+ *                  apart from shares
+ * @param valueAsOf the date the value is from, null when it is the export's own
  */
 public record ParsedHolding(String name,
                             String ticker,
@@ -28,5 +32,13 @@ public record ParsedHolding(String name,
                             BigDecimal avgCost,
                             BigDecimal lastPrice,
                             BigDecimal valueNative,
-                            BigDecimal valueNok) {
+                            BigDecimal valueNok,
+                            boolean fund,
+                            LocalDate valueAsOf) {
+
+    /** Anything that is not a fund, valued on the export's own date. */
+    public ParsedHolding(String name, String ticker, String isin, String currency, BigDecimal quantity,
+                         BigDecimal avgCost, BigDecimal lastPrice, BigDecimal valueNative, BigDecimal valueNok) {
+        this(name, ticker, isin, currency, quantity, avgCost, lastPrice, valueNative, valueNok, false, null);
+    }
 }

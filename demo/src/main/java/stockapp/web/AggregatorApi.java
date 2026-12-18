@@ -24,11 +24,14 @@ import stockapp.yahoo.YahooClient;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Endpoints for the multi-broker aggregator.
@@ -149,7 +152,8 @@ public final class AggregatorApi {
                     text(fund, "isin"),
                     decimal(fund, "units"),
                     decimal(fund, "valueNok"),
-                    decimal(fund, "costBasisNok")));
+                    decimal(fund, "costBasisNok"),
+                    date(fund, "valueAsOf")));
         }
         ctx.json(imports.previewFunds(accountName, broker, funds));
     }
@@ -159,12 +163,24 @@ public final class AggregatorApi {
                 ? json.get(field).getAsString() : null;
     }
 
+    private static LocalDate date(JsonObject json, String field) {
+        String raw = text(json, field);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException e) {
+            throw new BadRequest("\"" + field + "\" is not a date: " + raw);
+        }
+    }
+
     /** Blank means "not given", which is different from zero. */
     private static BigDecimal decimal(JsonObject json, String field) {
         if (!json.has(field) || json.get(field).isJsonNull()) {
             return null;
         }
-        String raw = json.get(field).getAsString().trim().replace(",", ".").replace(" ", "");
+        String raw = json.get(field).getAsString().replaceAll("[\\s\\u00A0\\u202F]", "").replace(",", ".");
         if (raw.isEmpty()) {
             return null;
         }
@@ -367,7 +383,10 @@ public final class AggregatorApi {
             // When the currency is known, only offer listings on that market -
             // the whole point is to stop a Danish share class standing in for a
             // Norwegian one.
-            if (!suffix.isEmpty() && !match.symbol().endsWith(suffix)) {
+            // A fund has no exchange suffix of its own (a NOK fund is 0P....IR),
+            // so it is held to the currency of its price instead.
+            boolean fund = "MUTUALFUND".equalsIgnoreCase(match.quoteType());
+            if (!fund && !suffix.isEmpty() && !match.symbol().endsWith(suffix)) {
                 continue;
             }
             Map<String, Object> row = new LinkedHashMap<>();
@@ -375,7 +394,12 @@ public final class AggregatorApi {
             row.put("name", match.name());
             row.put("exchange", match.exchange());
             row.put("type", match.quoteType());
-            yahoo.quote(match.symbol()).ifPresent(quote -> {
+            Optional<YahooClient.Quote> price = yahoo.quote(match.symbol());
+            if (fund && currency != null && !currency.isBlank()
+                    && price.filter(quote -> currency.equalsIgnoreCase(quote.currency())).isEmpty()) {
+                continue;
+            }
+            price.ifPresent(quote -> {
                 row.put("price", BigDecimal.valueOf(quote.price()));
                 row.put("currency", quote.currency());
             });

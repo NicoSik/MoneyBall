@@ -98,7 +98,8 @@ public final class ValuationService {
             }
             return quote;
         };
-        Valuation.Totals totals = Valuation.compute(inputs, cached, fx::toNok, fx.latestRates(), pricesAsOf);
+        Valuation.Totals totals = Valuation.compute(inputs, cached, fx::toNok, fx.latestRates(), pricesAsOf,
+                LocalDate.now());
 
         // Start the refresh only once the response is fully built, so nothing
         // above it can ever be waiting on a network call.

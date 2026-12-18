@@ -251,7 +251,7 @@ function freshnessBanner(data) {
     // Which market accounts the not-live money belongs to, largest first.
     const sources = accounts
         .filter((a) => !isBankAccount(a))
-        .map((a) => ({ name: a.name, asOf: a.asOf, value: notLive(a) }))
+        .map((a) => ({ name: a.name, asOf: oldestValueDate(a), value: notLive(a) }))
         .filter((a) => a.value > 0)
         .sort((a, b) => b.value - a.value);
     const reportedNok = sources.reduce((sum, a) => sum + a.value, 0);
@@ -274,6 +274,15 @@ function freshnessBanner(data) {
     const synced = banks.length ? ` Bank balances synced ${describeAsOf(newest(banks.map((a) => a.asOf)))}.` : '';
     return `<p class="note" style="margin-top:var(--space-3)">${
         marketNok > 0 ? 'Everything priced live.' : ''}${synced}</p>`;
+}
+
+/**
+ * The oldest date among an account's values that are not live. A typed-in fund
+ * can keep a value older than the day its account was last saved.
+ */
+function oldestValueDate(account) {
+    return (account.holdings ?? []).filter((h) => !h.live)
+        .map((h) => h.pricedOn ?? account.asOf).filter(Boolean).sort()[0] ?? account.asOf;
 }
 
 /** Whether an account holds bank balances rather than market holdings. */
@@ -301,9 +310,12 @@ function newest(isoDates) {
  */
 function priceChip(holding) {
     if (holding.live) {
-        return '<span class="side-chip" data-side="BUY">live</span>';
+        const chip = '<span class="side-chip" data-side="BUY">live</span>';
+        // A fund's latest NAV is usually a day or two old.
+        return holding.kind === 'FUND' && holding.pricedOn
+            ? `${chip}<br><span class="note">NAV ${escapeHtml(describeAsOf(holding.pricedOn))}</span>` : chip;
     }
-    const asOf = accountAsOf(holding.accountName);
+    const asOf = holding.pricedOn ?? accountAsOf(holding.accountName);
     if (isBankAccount(accountsByName.get(holding.accountName)) && daysSince(asOf) <= BANK_FRESH_DAYS) {
         return '<span class="side-chip" data-side="NONE">balance</span>';
     }
@@ -1195,21 +1207,32 @@ function openFunds() {
  * matches that: submitting one new fund would replace the account with it.
  */
 function renderFundForm(rows) {
-    const existing = rows ?? (holdingsByAccount.get(fundAccount) ?? []).map((h) => ({
-        name: h.name || h.symbol || '',
-        isin: '',
-        units: h.quantity ?? '',
-        valueNok: h.valueNok ?? '',
-        costBasisNok: h.costBasisNok ?? '',
-    }));
-    const list = existing.length ? existing : [{ name: '', isin: '', units: '', valueNok: '', costBasisNok: '' }];
+    const existing = rows ?? (holdingsByAccount.get(fundAccount) ?? []).map((h) => {
+        const row = {
+            name: h.name || h.symbol || '',
+            isin: h.isin ?? '',
+            units: String(h.quantity ?? ''),
+            valueNok: String(h.valueNok ?? ''),
+            costBasisNok: h.costBasisNok ?? '',
+        };
+        // Kept to tell, on saving, whether the value was looked at or left alone.
+        row.saved = {
+            units: row.units,
+            valueNok: row.valueNok,
+            price: h.live ? h.price : null,
+            asOf: h.pricedOn ?? accountAsOf(fundAccount),
+        };
+        return row;
+    });
+    const list = existing.length ? existing : [emptyFund()];
 
     setHtml(qs('#h-import-body'), `
     <div style="padding:var(--space-5); max-height:80vh; overflow:auto">
         <h2 class="card__title"><span>Funds</span></h2>
-        <p class="note">Neither broker exports funds, so they are entered here. Give the units
-           and the current value and the fund is matched to a live price — the value ÷ units is
-           what tells the share classes apart. An ISIN, if you have it, is exact.</p>
+        <p class="note">Funds are usually missing from the broker's file, so enter them here once.
+           The ISIN is on the fund's page at your bank and names the exact share class. Without it,
+           the closest fund by name is suggested and you confirm it. After that,
+           change the units when you buy or sell; the value follows from the price.</p>
 
         <p style="margin-top:var(--space-4)">
             <label class="note" for="h-fund-account">Account</label><br>
@@ -1221,7 +1244,7 @@ function renderFundForm(rows) {
 
         <div class="table__wrap" style="margin-top:var(--space-4)"><table class="table">
             <thead><tr>
-                <th>Fund</th><th>ISIN <span class="note">optional</span></th>
+                <th>ISIN <span class="note">recommended</span></th><th>Fund</th>
                 <th class="num">Units</th><th class="num">Value (NOK)</th>
                 <th class="num">Cost <span class="note">optional</span></th><th></th>
             </tr></thead>
@@ -1241,21 +1264,30 @@ function renderFundForm(rows) {
         renderFundForm();          // reload from the newly chosen account
     });
     qs('#h-fund-add')?.addEventListener('click', () => {
-        renderFundForm([...readFundRows(), { name: '', isin: '', units: '', valueNok: '', costBasisNok: '' }]);
+        renderFundForm([...readFundRows(), emptyFund()]);
     });
     qs('#h-fund-cancel')?.addEventListener('click', closeImport);
     qs('#h-fund-save')?.addEventListener('click', submitFunds);
     bindFundRowRemoval();
 }
 
+function emptyFund() {
+    return { name: '', isin: '', units: '', valueNok: '', costBasisNok: '' };
+}
+
+const FUND_FIELD_LABELS = {
+    name: 'Fund name', isin: 'ISIN', units: 'Units', valueNok: 'Value in NOK', costBasisNok: 'Cost in NOK',
+};
+
 function fundRow(row) {
     const cell = (field, value, extra = '') =>
         `<td${extra}><input type="text" data-fund="${field}" value="${escapeHtml(String(value ?? ''))}"
-             style="width:100%;background:transparent;border:1px solid var(--border);
+             aria-label="${FUND_FIELD_LABELS[field]}" autocomplete="off"
+             style="width:100%;min-width:${field === 'name' || field === 'isin' ? '9rem' : '6rem'};background:transparent;border:1px solid var(--border);
                     border-radius:var(--radius-sm);padding:var(--space-2)"></td>`;
-    return `<tr>
-        ${cell('name', row.name)}
+    return `<tr${row.saved ? ` data-saved="${escapeHtml(JSON.stringify(row.saved))}"` : ''}>
         ${cell('isin', row.isin)}
+        ${cell('name', row.name)}
         ${cell('units', row.units, ' class="num"')}
         ${cell('valueNok', row.valueNok, ' class="num"')}
         ${cell('costBasisNok', row.costBasisNok, ' class="num"')}
@@ -1279,8 +1311,23 @@ function readFundRows() {
         return {
             name: value('name'), isin: value('isin'), units: value('units'),
             valueNok: value('valueNok'), costBasisNok: value('costBasisNok'),
+            saved: tr.dataset.saved ? JSON.parse(tr.dataset.saved) : undefined,
         };
     });
+}
+
+/**
+ * A row as it is sent. A value left alone keeps the date it was from, so that
+ * saving the form does not make it look new. When only the units changed, the
+ * value is worked out again from the price it was based on.
+ */
+function fundToSend({ saved, ...row }) {
+    if (!saved || row.valueNok !== saved.valueNok) return row;
+    if (row.units === saved.units) return { ...row, valueAsOf: saved.asOf };
+    const units = Number(row.units.replace(/\s/g, '').replace(',', '.'));
+    return saved.price && units > 0
+        ? { ...row, valueNok: (units * Number(saved.price)).toFixed(2), valueAsOf: saved.asOf }
+        : row;
 }
 
 async function submitFunds() {
@@ -1295,7 +1342,7 @@ async function submitFunds() {
     setHtml(qs('#h-import-body'),
         '<div class="empty"><p class="empty__title">Matching…</p><p class="note">Checking each fund against live prices.</p></div>');
     try {
-        preview = await api.previewFunds(fundAccount, broker, rows);
+        preview = await api.previewFunds(fundAccount, broker, rows.map(fundToSend));
         overrides = {};
         skipped = new Set();
         fixingRow = null;
@@ -1370,6 +1417,7 @@ function previewShell() {
             <span>${escapeHtml(preview.accountName)} · ${preview.rows.length} holdings · ${kr(preview.totalNok)}</span>
         </h2>
         <div id="h-preview-status"></div>
+        <div id="h-preview-funds"></div>
         <div class="table__wrap" style="margin-top:var(--space-4)">
             <table class="table">
                 <thead><tr>
@@ -1407,8 +1455,10 @@ function renderPreviewTable() {
         ? `<p class="note">Everything matched${fixed ? ` (${fixed} fixed by you)` : ''} and was verified
            against the price in your file. Nothing needs your attention.</p>`
         : `<p class="banner">${outstanding} ${outstanding === 1 ? 'row needs' : 'rows need'} a look — the price
-           disagreed with your file, or nothing was found. Fix them, skip them, or import anyway: anything
+           disagreed, a fund was matched by name only, or nothing was found. Fix them, skip them, or import anyway: anything
            unmatched is still imported, just carried at the value your broker reported rather than priced live.</p>`);
+
+    setHtml(qs('#h-preview-funds'), fundDestination());
 
     const commit = qs('#h-commit');
     if (commit) {
@@ -1419,6 +1469,19 @@ function renderPreviewTable() {
     }
 
     bindPreviewRows();
+}
+
+/** Where a file's funds go, and which funds it would remove there. */
+function fundDestination() {
+    const account = escapeHtml(preview.fundAccountName);
+    if (preview.fundAccountName === preview.accountName
+        || !preview.rows.some((row) => row.fund && !skipped.has(row.index))) return '';
+    const dropped = preview.dropped ?? [];
+    return dropped.length
+        ? `<p class="banner">The funds replace everything in ${account}. This file does not list ${
+            dropped.map((name) => `<strong>${escapeHtml(name)}</strong>`).join(', ')}, so importing it removes ${
+            dropped.length === 1 ? 'that fund' : 'those funds'}.</p>`
+        : `<p class="note">The funds are saved in ${account}, apart from your shares.</p>`;
 }
 
 /** A row still wanting attention: flagged, not overridden, not skipped. */
@@ -1451,7 +1514,10 @@ function previewRow(row) {
 
     const actions = row.status === 'CONFIRMED' && !chosen
         ? ''
-        : `<button type="button" class="button button--small button--ghost" data-fix="${row.index}">
+        : `${row.fund && row.symbol && !chosen && !isSkipped
+            ? `<button type="button" class="button button--small" data-accept="${row.index}"
+                   aria-label="Use ${escapeHtml(row.resolvedName || row.symbol)}">Use this</button>` : ''}
+           <button type="button" class="button button--small button--ghost" data-fix="${row.index}">
                ${fixingRow === row.index ? 'Close' : 'Fix'}</button>
            <button type="button" class="button button--small button--ghost" data-skip="${row.index}">
                ${isSkipped ? 'Include' : 'Skip'}</button>`;
@@ -1478,7 +1544,8 @@ function previewRow(row) {
         <td class="num">${row.lastPrice !== null && row.lastPrice !== undefined
             ? Number(row.lastPrice).toFixed(2) : fmt.EMPTY} ${escapeHtml(row.currency || '')}</td>
         <td>${resolvedSymbol ? `<strong>${escapeHtml(resolvedSymbol)}</strong>` : fmt.EMPTY}
-            ${!chosen && row.note ? `<br><span class="note">${escapeHtml(row.note)}</span>` : ''}</td>
+            ${!chosen && row.note ? `<div class="note" style="white-space:normal;min-width:12rem;max-width:18rem">${
+                escapeHtml(row.note)}</div>` : ''}</td>
         <td class="num">${row.livePrice !== null && row.livePrice !== undefined
             ? Number(row.livePrice).toFixed(2) : fmt.EMPTY}</td>
         <td><span class="side-chip" data-side="${tone}">${label}</span></td>
@@ -1497,6 +1564,14 @@ function bindPreviewRows() {
             input?.select();
             runSearch();
         }
+    }));
+
+    // The suggested fund is the right one: the same as finding it by hand.
+    qsa('[data-accept]').forEach((button) => button.addEventListener('click', () => {
+        const index = Number(button.dataset.accept);
+        overrides[index] = preview.rows.find((row) => row.index === index).symbol;
+        if (fixingRow === index) fixingRow = null;
+        renderPreviewTable();
     }));
 
     qsa('[data-skip]').forEach((button) => button.addEventListener('click', () => {
