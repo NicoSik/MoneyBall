@@ -6,13 +6,12 @@ database, then the network. `Config` resolves every setting once at startup
 (system property, environment, `.env`, default). `Db` owns the connection pool
 and applies the migrations in `resources/db/migration/`.
 
-Everything else lives in a package. The app has two halves that share no
-tables, endpoints or screens:
+Everything else lives in a package. The app has two parts:
 
 - **Holdings** — real accounts from DNB, Nordnet and eToro, plus linked bank
-  balances, valued in NOK. The housing calculator (`service/HousingCalculator`,
-  `web/HousingApi`) is part of this half: it reads the holdings' cash,
-  investments and gain, and writes nothing.
+  balances, valued in NOK.
+- **Housing calculator** — `service/HousingCalculator` and `web/HousingApi`. It
+  reads the holdings' cash, investments and gain, and writes nothing.
 
 | Package | What it is |
 |---|---|
@@ -21,7 +20,7 @@ tables, endpoints or screens:
 | `market/` | Deciding which instrument an export row refers to |
 | `model/` | Plain data shared across layers |
 | `repo/` | PostgreSQL access |
-| `service/` | The logic, for both halves |
+| `service/` | The logic, for both parts |
 | `web/` | HTTP routes and the error contract |
 
 ## What's inside
@@ -31,7 +30,7 @@ tables, endpoints or screens:
 
 **`Config`**
 - `validate()` — warns on an empty DB password; nothing else is required.
-- `summary()` — the startup configuration, with the API key masked.
+- `summary()` — the startup configuration, without any secret.
 - `get(key, default)`, `getInt`, `getBool` — one setting: system property, then environment, then `.env`, then the default.
 
 **`Db`**
