@@ -1,31 +1,24 @@
-# Ticker
+# Moneyball
 
-A stock watcher with a Robinhood-style interface: live watchlists, scrubable
-price charts, and a paper portfolio that never touches a broker.
+Your own money in one place: real holdings from DNB, Nordnet and eToro, bank
+balances through Enable Banking, all valued in NOK, and a housing calculator
+that tells you what you can buy under the Norwegian lending rules.
 
-Java 17 · Javalin 7 · PostgreSQL · Alpaca, Yahoo, Norges Bank, eToro and Enable Banking · a
-vanilla-JS front end with no build step.
+Java 17 · Javalin 7 · PostgreSQL · Yahoo, Norges Bank, eToro and Enable Banking
+· a vanilla-JS front end with no build step. Single user, localhost only.
 
-![The Ticker watchlist and stock detail view](docs/screenshots/ticker.png)
+Paper trading (watchlists, US stock charts, a simulated portfolio, alerts on
+Alpaca) moved to the separate private **Ticker** repository. If both apps run
+on one machine, give them separate databases with `DB_URL`.
 
-## What it does
+## Housing calculator
 
-- **Watchlists** — a rail of symbols with live prices, percent moves and a
-  sparkline per row. The whole rail refreshes in a single API call.
-- **Charts** — 1D / 1W / 1M / 3M / 1Y / 5Y. Drag across the chart (or use the
-  arrow keys) and the price, change and timestamp in the header follow your
-  cursor. The 1D baseline is the previous session's close, drawn as a dashed
-  line, exactly like the app it borrows from.
-- **Search** — `Ctrl-K` opens a command palette over all ~14,700 US equities,
-  ranked so an exact ticker beats a prefix, which beats a company-name match.
-- **Paper portfolio** — virtual cash, simulated buys and sells at the last
-  trade price, positions with average cost and realised/unrealised P&L, and a
-  portfolio value curve rebuilt from your trade log.
-- **Price alerts** — one-shot above/below thresholds, evaluated every minute.
-- **Themes** — dark and light, plus a colour-blind-safe palette that swaps
-  green/red for blue/orange.
-
-Everything is local. No order ever reaches a broker.
+`/housing` answers: can I buy at this price, what is the most I can pay and
+which rule stops me (5 × income, 10 % equity, or the stress test), and should
+I put in the minimum equity or more. Bank balances, investments and the gain
+on them come from the holdings; everything else is typed in and kept in the
+browser. The rules and tax rates live in `HousingCalculator.Rates`, with their
+sources.
 
 ## Holdings — your real brokers, in one NOK total
 
@@ -35,8 +28,6 @@ Everything is local. No order ever reaches a broker.
 *Both screenshots use invented holdings — the figures are not anyone's real
 portfolio. Market prices in them are genuine.*
 
-Separate from the paper portfolio, and deliberately so: mixing simulated money
-into a real net-worth figure is not something to do by accident.
 
 Drop in an export and it becomes one combined total:
 
@@ -101,7 +92,6 @@ Broker exports live in `imports/`, which is gitignored.
 | Java | **17 or newer** (Javalin 7 is compiled for 17) |
 | Maven | not required — the repo ships a wrapper |
 | PostgreSQL | 12+ |
-| Alpaca account | free paper account works; a data subscription unlocks more |
 
 ## Setup
 
@@ -111,8 +101,8 @@ Broker exports live in `imports/`, which is gitignored.
 cp .env.example .env
 ```
 
-Fill in your PostgreSQL password and your Alpaca keys from
-<https://app.alpaca.markets/paper/dashboard/overview>.
+Fill in your PostgreSQL password. eToro and Enable Banking keys are optional;
+each feature hides itself until its keys are set.
 
 **2. Create the database**
 
@@ -197,22 +187,16 @@ Things to know:
 
 ```
 browser ── /api/* JSON ──▶ Javalin ──▶ services ──┬──▶ PostgreSQL   what you own
-   │                                              ├──▶ Alpaca       US quotes and bars
    └─ static files (no bundler)                   ├──▶ Yahoo        Oslo, Stockholm, funds
                                                   ├──▶ Norges Bank  NOK exchange rates
                                                   └──▶ eToro        live eToro positions
 ```
 
-- **Quotes and intraday bars** are fetched live and cached in memory for
-  15–60 seconds. They are not stored — they go stale in seconds and nothing
-  needs them once the chart is drawn.
-- **Daily bars** are written to `stock_price`. They power the portfolio value
-  curve and act as the offline fallback when Alpaca is unreachable.
 - **Holdings** are stored as a dated snapshot per account. Their live prices
   are cached for a minute and refreshed in the background, so the page never
   waits on Yahoo. Daily closes and exchange rates are stored too, and the value
   history is rebuilt from them.
-- **Your data** — watchlists, trades, positions, alerts, holdings — lives only
+- **Your data** — holdings, snapshots, bank links — lives only
   in your database.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full picture,
@@ -259,10 +243,6 @@ See `.env.example` for the full list. Useful ones:
 | Variable | Default | Notes |
 |---|---|---|
 | `SERVER_PORT` | `9090` | |
-| `DATA_FEED` | `sip` | Falls back to `iex` automatically on a 403 |
-| `PAPER_STARTING_CASH` | `100000` | Applied only when the portfolio is created |
-| `SYNC_ASSETS_ON_START` | `false` | The full asset refresh is tens of MB |
-| `QUOTE_CACHE_SECONDS` | `15` | How long a quote is reused |
 
 ## Troubleshooting
 
@@ -272,14 +252,6 @@ If VS Code keeps recreating it, its Java extension is using an old runtime —
 point `java.jdt.ls.java.home` in your VS Code *user* settings at a JDK 17+ and
 reload the window.
 
-**`Alpaca credentials are missing`**
-No `.env`, or `API_KEY_ID` / `API_SECRET_KEY` are empty. The app deliberately
-refuses to start rather than fail later on the first request.
-
-**Prices show but charts are empty**
-Your account is not entitled to the requested feed. The client detects this and
-downgrades to `iex` for the rest of the run; the startup log shows the feed in
-use. Set `DATA_FEED=iex` to skip the probe.
 
 **`Connection refused` on startup**
 PostgreSQL is not running, or `DB_URL` points at the wrong port. Note the
