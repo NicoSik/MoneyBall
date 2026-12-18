@@ -6,6 +6,7 @@ import stockapp.yahoo.YahooClient;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -46,6 +47,8 @@ import static stockapp.model.Money.percent;
  * this class only does the sums.
  */
 public final class Valuation {
+
+    private static final ZoneId OSLO = ZoneId.of("Europe/Oslo");
 
     private Valuation() {
     }
@@ -89,6 +92,10 @@ public final class Valuation {
      * @param leverage  above 1 for a CFD, null for an ordinary holding
      * @param direction LONG or SHORT where the distinction exists
      * @param instrumentId the stored instrument, so a holding can be re-matched
+     * @param isin      kept for funds only
+     * @param pricedOn  the date of the live price, or of the broker's value when
+     *                  that is older than its account's import; null when there
+     *                  is no such date. A fund's NAV is usually days old.
      */
     public record ValuedHolding(int instrumentId,
                                 String symbol,
@@ -108,13 +115,15 @@ public final class Valuation {
                                 boolean live,
                                 String accountName,
                                 BigDecimal leverage,
-                                String direction) {
+                                String direction,
+                                String isin,
+                                LocalDate pricedOn) {
 
         /** The same holding with its share of the portfolio filled in. */
         ValuedHolding withWeight(BigDecimal weight) {
             return new ValuedHolding(instrumentId, symbol, name, kind, currency, quantity, avgCost, price, valueNok,
                     costBasisNok, gainNok, gainPercent, weight, dayChangeNok, dayChangePercent,
-                    live, accountName, leverage, direction);
+                    live, accountName, leverage, direction, isin, pricedOn);
         }
     }
 
@@ -215,10 +224,10 @@ public final class Valuation {
      * whether its refresh started - see {@link Totals#withPricesRefreshing}.
      */
     static Totals compute(List<AccountInput> inputs, Prices prices, Fx fx,
-                          Map<String, BigDecimal> fxRates, Instant pricesAsOf) {
+                          Map<String, BigDecimal> fxRates, Instant pricesAsOf, LocalDate today) {
         List<AccountTally> tallies = new ArrayList<>(inputs.size());
         for (AccountInput input : inputs) {
-            tallies.add(valueAccount(input, prices, fx));
+            tallies.add(valueAccount(input, prices, fx, today));
         }
 
         BigDecimal total = BigDecimal.ZERO;
@@ -388,7 +397,7 @@ public final class Valuation {
                     continue;  // not imported yet on this day
                 }
                 for (AccountRepo.StoredHolding holding : inForce.getValue()) {
-                    total = total.add(value(holding, null, prices, fx).valueNok());
+                    total = total.add(value(holding, null, prices, fx, day).valueNok());
                 }
             }
             points.add(new AccountRepo.ValuePoint(day, money(total)));
@@ -419,7 +428,7 @@ public final class Valuation {
         return entry == null ? null : entry.getValue();
     }
 
-    private static AccountTally valueAccount(AccountInput input, Prices prices, Fx fx) {
+    private static AccountTally valueAccount(AccountInput input, Prices prices, Fx fx, LocalDate today) {
         AccountRepo.Account account = input.account();
         AccountRepo.Snapshot latest = input.snapshot();
         if (latest == null) {
@@ -443,7 +452,7 @@ public final class Valuation {
         BigDecimal dayChangeBase = BigDecimal.ZERO;
 
         for (AccountRepo.StoredHolding stored : input.holdings()) {
-            ValuedHolding holding = value(stored, account.name(), prices, fx);
+            ValuedHolding holding = value(stored, account.name(), prices, fx, today);
             holdings.add(holding);
             total = total.add(holding.valueNok());
             if (holding.costBasisNok() != null) {
@@ -483,13 +492,19 @@ public final class Valuation {
     /**
      * Values one holding, preferring a live price and falling back to the
      * value stored at import.
+     *
+     * <p>A fund's NAV is published a day or more after the day it is for. Its
+     * last move is therefore counted as today's only when the NAV is dated
+     * today; otherwise an older day's move would be added to the shares' one.
      */
-    static ValuedHolding value(AccountRepo.StoredHolding stored, String accountName, Prices prices, Fx fx) {
+    static ValuedHolding value(AccountRepo.StoredHolding stored, String accountName, Prices prices, Fx fx,
+                               LocalDate today) {
         BigDecimal valueNok = stored.valueNok();
         BigDecimal price = null;
         BigDecimal dayChange = null;
         BigDecimal dayChangePercent = null;
         boolean live = false;
+        LocalDate pricedOn = stored.valueAsOf();
         if (isPriceable(stored)) {
             YahooClient.Quote quote = prices.quote(stored.symbol());
             if (quote != null) {
@@ -499,11 +514,13 @@ public final class Valuation {
                     price = livePrice;
                     valueNok = money(nokPrice.multiply(stored.quantity()));
                     live = true;
+                    pricedOn = osloDate(quote.asOf());
+                    boolean oldNav = "FUND".equals(stored.kind()) && !today.equals(pricedOn);
 
                     // Today's move, but only where the feed actually supplies a
                     // previous close. A missing one is left null rather than
                     // treated as no movement, which would read as a flat day.
-                    if (quote.previousClose() != null && quote.previousClose() > 0) {
+                    if (!oldNav && quote.previousClose() != null && quote.previousClose() > 0) {
                         BigDecimal previous = fx.toNok(
                                 BigDecimal.valueOf(quote.previousClose()), stored.currency());
                         if (previous != null) {
@@ -540,6 +557,13 @@ public final class Valuation {
                 live,
                 accountName,
                 stored.leverage(),
-                stored.direction());
+                stored.direction(),
+                stored.isin(),
+                pricedOn);
+    }
+
+    /** The day in Norway of a quote's timestamp; null when it has none. */
+    private static LocalDate osloDate(long epochMillis) {
+        return epochMillis <= 0 ? null : Instant.ofEpochMilli(epochMillis).atZone(OSLO).toLocalDate();
     }
 }

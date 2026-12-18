@@ -51,6 +51,9 @@ public final class AccountRepo {
      *
      * @param leverage  null for an ordinary holding, above 1 for a CFD
      * @param direction LONG or SHORT, null when the concept does not apply
+     * @param isin      the instrument's ISIN; kept for funds only
+     * @param valueAsOf the date {@code valueNok} is from, null when it is the
+     *                  snapshot's own date
      */
     public record StoredHolding(int instrumentId,
                                 String symbol,
@@ -63,7 +66,18 @@ public final class AccountRepo {
                                 BigDecimal avgCost,
                                 BigDecimal valueNok,
                                 BigDecimal leverage,
-                                String direction) {
+                                String direction,
+                                String isin,
+                                LocalDate valueAsOf) {
+
+        /** For a synced holding, whose value is as new as its snapshot. */
+        public StoredHolding(int instrumentId, String symbol, String name, String currency,
+                             String kind, String priceSource, boolean verified,
+                             BigDecimal quantity, BigDecimal avgCost, BigDecimal valueNok,
+                             BigDecimal leverage, String direction) {
+            this(instrumentId, symbol, name, currency, kind, priceSource, verified,
+                    quantity, avgCost, valueNok, leverage, direction, null, null);
+        }
 
         /** Convenience for the file importers, which have neither concept. */
         public StoredHolding(int instrumentId, String symbol, String name, String currency,
@@ -186,11 +200,13 @@ public final class AccountRepo {
 
                 try (PreparedStatement ps = conn.prepareStatement("""
                         INSERT INTO holding (snapshot_id, instrument_id, quantity, avg_cost, currency,
-                                             value_native, value_nok, leverage, direction, label)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                             value_native, value_nok, leverage, direction, label,
+                                             value_as_of)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT (snapshot_id, instrument_id) DO UPDATE
                             SET quantity = holding.quantity + EXCLUDED.quantity,
-                                value_nok = holding.value_nok + EXCLUDED.value_nok
+                                value_nok = holding.value_nok + EXCLUDED.value_nok,
+                                value_as_of = LEAST(holding.value_as_of, EXCLUDED.value_as_of)
                         """)) {
                     for (StoredHolding holding : holdings) {
                         ps.setInt(1, snapshotId);
@@ -203,6 +219,7 @@ public final class AccountRepo {
                         ps.setBigDecimal(8, holding.leverage());
                         ps.setString(9, holding.direction());
                         ps.setString(10, labels.get(holding.instrumentId()));
+                        ps.setDate(11, holding.valueAsOf() == null ? null : Date.valueOf(holding.valueAsOf()));
                         ps.addBatch();
                     }
                     ps.executeBatch();
@@ -347,7 +364,8 @@ public final class AccountRepo {
     public List<StoredHolding> holdings(int snapshotId) {
         String sql = """
                 SELECT h.instrument_id, i.symbol, i.name, i.kind, i.price_source, i.verified,
-                       h.quantity, h.avg_cost, h.currency, h.value_nok, h.leverage, h.direction
+                       h.quantity, h.avg_cost, h.currency, h.value_nok, h.leverage, h.direction,
+                       i.isin, h.value_as_of
                   FROM holding h
                   JOIN instrument i ON i.id = h.instrument_id
                  WHERE h.snapshot_id = ?
@@ -371,7 +389,9 @@ public final class AccountRepo {
                             rs.getBigDecimal("avg_cost"),
                             rs.getBigDecimal("value_nok"),
                             rs.getBigDecimal("leverage"),
-                            rs.getString("direction")));
+                            rs.getString("direction"),
+                            rs.getString("isin"),
+                            rs.getDate("value_as_of") == null ? null : rs.getDate("value_as_of").toLocalDate()));
                 }
             }
         } catch (SQLException e) {
