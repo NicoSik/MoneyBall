@@ -248,16 +248,25 @@ public final class BankSyncService {
         return now.plus(length).minus(CONSENT_MARGIN);
     }
 
-    /** A readable name for a bank account: its own name, else the end of its number. */
+    /**
+     * A readable name for a bank account: its product (Brukskonto), else its
+     * name, followed by the last four digits of its number. The digits keep
+     * accounts apart at banks that name every account after its holder.
+     */
     static String accountName(EnableBankingClient.LinkedAccount account) {
-        if (account.name() != null && !account.name().isBlank()) {
-            return account.name().trim();
-        }
+        String base = isSet(account.product()) ? account.product().trim()
+                : isSet(account.name()) ? account.name().trim()
+                : null;
         String id = account.identifier();
-        if (id != null && id.length() >= 4) {
-            return "Account ···" + id.substring(id.length() - 4);
+        String digits = id != null && id.length() >= 4 ? "···" + id.substring(id.length() - 4) : null;
+        if (base == null) {
+            return digits == null ? "Bank account" : "Account " + digits;
         }
-        return "Bank account";
+        return digits == null ? base : base + " " + digits;
+    }
+
+    private static boolean isSet(String value) {
+        return value != null && !value.isBlank();
     }
 
     /** The Ticker account a bank's balances are filed under; distinct from that bank's file imports. */
