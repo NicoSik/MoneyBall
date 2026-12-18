@@ -35,6 +35,7 @@ import stockapp.web.AggregatorApi;
 import stockapp.web.Api;
 import stockapp.web.ErrorHandlers;
 import stockapp.web.GsonMapper;
+import stockapp.web.HousingApi;
 import stockapp.yahoo.YahooClient;
 
 import java.math.BigDecimal;
@@ -149,6 +150,7 @@ public final class App {
         Api api = new Api(stocks, watchlists, alerts, marketData, portfolio, alertService, alpaca);
         AggregatorApi aggregatorApi = new AggregatorApi(
                 accountRepo, instrumentRepo, importService, valuation, historySync, yahoo, etoroSync, etoroClient, bankSync);
+        HousingApi housingApi = new HousingApi(valuation);
 
         Javalin app = Javalin.create(config -> {
             config.jsonMapper(new GsonMapper());
@@ -174,6 +176,7 @@ public final class App {
             // config block; handlers are registered against config.routes.
             ErrorHandlers.register(config.routes);
             aggregatorApi.register(config.routes);
+            housingApi.register(config.routes);
             // Registered last because Api ends with a /api/* catch-all.
             api.register(config.routes);
         });

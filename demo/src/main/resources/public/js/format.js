@@ -52,6 +52,20 @@ const toNum = (value) =>
 /** A dash, not "0" or "NaN" - absent data should look absent. */
 export const EMPTY = '—';
 
+const nok0 = new Intl.NumberFormat('nb-NO', {
+    style: 'currency', currency: 'NOK', minimumFractionDigits: 0, maximumFractionDigits: 0,
+});
+const nok2 = new Intl.NumberFormat('nb-NO', {
+    style: 'currency', currency: 'NOK', minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
+
+/** An amount in kroner, whole by default; a dash when absent. */
+export function nok(value, precise = false) {
+    const n = toNum(value);
+    if (!isNum(n)) return EMPTY;
+    return precise ? nok2.format(n) : nok0.format(n);
+}
+
 export function usd(value) {
     const n = toNum(value);
     if (!isNum(n)) return EMPTY;

@@ -405,6 +405,37 @@ useful for debugging. Nothing in the UI calls them.
 
 ---
 
+## Housing calculator
+
+### `POST /api/housing/calculate`
+What a home can cost under the Norwegian lending rules, and how to finance it.
+Every field is optional. Amounts are NOK; rates are shares (`0.055`), not
+percentages. A negative amount, a rate or fall above 1, a term outside 1–50
+years or a bad date is a 400.
+
+| Field | Meaning |
+|---|---|
+| `annualIncome`, `netMonthlyIncome`, `livingCosts` | Gross salary; net pay and living costs for the stress-test budget |
+| `studentLoan`, `studentLoanRate`, `studentLoanYears`, `otherDebt` | Debt that counts towards 5 × income |
+| `otherDebtMonthly` | What the other debt costs a month; it counts in the stress-test budget and the monthly cost |
+| `price`, `ownership` (`SELVEIER`/`BORETTSLAG`), `sharedDebt`, `monthlyCommonCosts` | The home |
+| `rate`, `years` | The mortgage |
+| `buffer`, `guarantee`, `extraEquity`, `expectedReturn` | Money kept back, a kausjon, equity above the minimum, the return you expect on investments |
+| `monthlySavingBeforeJob`, `monthlySavingWithJob`, `jobStart`, `purchaseDate` | Saving until the purchase, split at the job start (ISO dates) |
+| `cash`, `investments`, `unrealizedGain` | Override the holdings. Left out, they are `cashNok`, `investmentsNok` and `gainNok` from `GET /api/holdings` |
+| `scenarioExtraMonthlySaving`, `scenarioStudentLoanReduction`, `scenarioMarketFall` | The what-ifs; the market fall defaults to `0.30` |
+
+Returns `{ "holdings", "inputs", "rates", "result" }`. `result.maxPrice`
+carries `price`, `limitedBy` (`INCOME`, `EQUITY` or `STRESS_TEST`) and the
+three limits. `result.purchase` finances `price` three ways — `minimum`,
+`chosen` and `maximum` equity — each with loan, loan-to-value, money left,
+monthly cost now and under stress, and the interest-only payment when the
+loan-to-value allows it. `result.scenarios` gives the maximum price after
+`MORE_SAVING`, `LOWER_STUDENT_LOAN` and `MARKET_FALL`. The arithmetic is
+`HousingCalculator`; the rules and their sources are `rates`.
+
+---
+
 ## Alerts
 
 | | |

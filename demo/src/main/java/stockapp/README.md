@@ -12,7 +12,9 @@ tables, endpoints or screens:
 - **Paper trading** — watchlists, charts, a simulated portfolio. US equities
   from Alpaca.
 - **Holdings** — real accounts from DNB, Nordnet and eToro, plus linked bank
-  balances, valued in NOK.
+  balances, valued in NOK. The housing calculator (`service/HousingCalculator`,
+  `web/HousingApi`) is part of this half: it reads the holdings' cash,
+  investments and gain, and writes nothing.
 
 | Package | What it is |
 |---|---|

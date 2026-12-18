@@ -116,6 +116,10 @@ export const api = {
     completeBank: (url) => post('/api/holdings/banks/complete', { url }),
     syncBanks: () => post('/api/holdings/banks/sync'),
 
+    /** The housing calculator; the money defaults to the holdings. */
+    housing: (inputs, signal) =>
+        request('/api/housing/calculate', { method: 'POST', body: JSON.stringify(inputs), signal }),
+
     alerts: () => request('/api/alerts'),
     createAlert: (symbol, direction, threshold) => post('/api/alerts', { symbol, direction, threshold }),
     deleteAlert: (id) => request(`/api/alerts/${id}`, { method: 'DELETE' }),

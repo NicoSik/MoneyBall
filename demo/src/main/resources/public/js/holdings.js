@@ -16,20 +16,7 @@ import { escapeHtml, qs, qsa, setHtml } from './dom.js';
 import { toast } from './toast.js';
 import * as fmt from './format.js';
 
-const nok0 = new Intl.NumberFormat('nb-NO', {
-    style: 'currency', currency: 'NOK', minimumFractionDigits: 0, maximumFractionDigits: 0,
-});
-const nok2 = new Intl.NumberFormat('nb-NO', {
-    style: 'currency', currency: 'NOK', minimumFractionDigits: 2, maximumFractionDigits: 2,
-});
-
-const kr = (value, precise = false) => {
-    // Number(null) is 0, so an absent amount would print as a confident "0 kr".
-    if (value === null || value === undefined || value === '') return fmt.EMPTY;
-    const n = Number(value);
-    if (!Number.isFinite(n)) return fmt.EMPTY;
-    return precise ? nok2.format(n) : nok0.format(n);
-};
+const kr = fmt.nok;
 
 /** State for an in-progress import, held only while the dialog is open. */
 let preview = null;
