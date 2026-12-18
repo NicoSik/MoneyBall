@@ -13,6 +13,7 @@ import { SearchPalette } from './palette.js';
 import { applyLiveQuote, renderDetailView, selectRange } from './detail.js';
 import { renderPortfolioView } from './portfolio.js';
 import { renderHoldingsView, teardownHoldingsChart } from './holdings.js';
+import { renderHousingView, teardownHousing } from './housing.js';
 import { toast } from './toast.js';
 import { escapeHtml, qs, qsa, setHtml, setText } from './dom.js';
 import { RANGES, safeStore, state } from './state.js';
@@ -66,6 +67,7 @@ function parseRoute(pathname) {
     const path = pathname.replace(/^\/+|\/+$/g, '');
     if (path === 'portfolio') return { name: 'portfolio' };
     if (path === 'holdings') return { name: 'holdings' };
+    if (path === 'housing') return { name: 'housing' };
     if (path === '') return { name: 'home' };
     return { name: 'detail', symbol: decodeURIComponent(path).toUpperCase() };
 }
@@ -96,6 +98,7 @@ function handleRoute() {
     teardownChart();
     if (route.name === 'portfolio') renderPortfolioView(main, { navigate });
     else if (route.name === 'holdings') renderHoldingsView(main);
+    else if (route.name === 'housing') renderHousingView(main);
     else renderDetailView(main, route.symbol, { onWatchlistChanged: loadWatchlists });
 
     markActiveRow();
@@ -119,6 +122,7 @@ function teardownChart() {
     // The holdings view owns its own chart instance, so it has to be told too -
     // otherwise its canvas listeners and observers outlive the page.
     teardownHoldingsChart();
+    teardownHousing();
     state.candleRequest?.abort();
     state.candleRequest = null;
 }
