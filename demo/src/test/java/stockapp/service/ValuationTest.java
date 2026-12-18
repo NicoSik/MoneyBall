@@ -478,7 +478,7 @@ class ValuationTest {
     }
 
     private static Valuation.ValuedHolding valuedAt(double price, AccountRepo.StoredHolding stored) {
-        return Valuation.value(stored, "SpareBank 1 Fond", symbol ->
+        return Valuation.value(stored, "DNB Fond", symbol ->
                 new YahooClient.Quote(symbol, price, "", "", osloTime("2026-12-18"), 90.0), FX, TODAY);
     }
 

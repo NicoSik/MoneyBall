@@ -960,7 +960,6 @@ function setRefreshIndicator(active) {
 const FUND_ACCOUNTS = [
     { name: 'DNB Fond', broker: 'DNB' },
     { name: 'Nordnet Fond', broker: 'NORDNET' },
-    { name: 'SpareBank 1 Fond', broker: 'SPAREBANK1' },
 ];
 
 /** Which fund account the dialog is editing. */
