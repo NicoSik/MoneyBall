@@ -24,6 +24,7 @@ Holdings:
 - **`Valuation`** — `compute(…)` produces every figure on the holdings page; `value(holding, …)` values one holding, live or as reported; `history(…)` values every day since the first import at that day's close and rate; `isPriceable(holding)` says which holdings get a market price; `isCash(account)` says which accounts are bank balances, kept out of the investment figures. No I/O; tested.
 - **`ValuationService`** — `valueEverything()` feeds `Valuation` the cached prices and starts a background refresh; `history()` feeds it stored closes and rates.
 - **`BankSyncService`** — bank balances through Enable Banking: `connect(bank)` starts the BankID login, `complete(code, state)` / `completeFromUrl(url)` store the link and sync it, `syncAll()` writes each linked bank's balances as a snapshot, reporting an expired or refused bank without stopping the others; `links()` reports expiry.
+- **`HousingCalculator`** — `compute(inputs, rates)`: the most a home can cost and why (income, equity or stress test), minimum equity against more equity, monthly cost now and under stress, and what more saving, a lower student loan or a market fall would change. `annuity(…)`, `stressRate(…)`, `breakEvenReturn(…)`; `Rates.NORWAY_2027` holds the rules with their sources. No I/O; tested.
 - **`HoldingsHistorySync`** — `refreshInBackground()` / `refresh()` fetch the closes and rates the history is missing; `missing(need, stored, today)` decides which date ranges those are.
 
 Shared:
