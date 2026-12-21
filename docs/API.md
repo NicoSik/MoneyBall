@@ -7,6 +7,7 @@ shown to a person.
 | Status | Meaning |
 |---|---|
 | 400 | Malformed request (`BadRequest`) |
+| 403 | Not from this machine or the owner's phone, or a write from another website (`Forbidden`); applies to every path |
 | 404 | No such account, instrument or endpoint (`NotFound`) |
 | 422 | A valid request the app refused — a broker file it could not read or reconcile |
 | 502 | An upstream failed — eToro or Enable Banking rejected the keys, rate-limited or is unreachable |

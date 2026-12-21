@@ -21,6 +21,7 @@ import stockapp.service.ImportService;
 import stockapp.service.BankSyncService;
 import stockapp.service.Scheduler;
 import stockapp.service.ValuationService;
+import stockapp.web.AccessGuard;
 import stockapp.web.AggregatorApi;
 import stockapp.web.Api;
 import stockapp.web.ErrorHandlers;
@@ -43,9 +44,9 @@ public final class App {
     private static final Logger log = LoggerFactory.getLogger(App.class);
 
     /**
-     * Loopback only. The app has no authentication and serves real holdings,
-     * so it must not be reachable from the rest of the network - Jetty's
-     * default is every interface.
+     * Loopback only - Jetty's default is every interface. The app serves real
+     * holdings, and AccessGuard trusts the identity headers Tailscale Serve
+     * adds only because nothing else on the network can reach this port.
      */
     private static final String BIND_HOST = "127.0.0.1";
 
@@ -127,6 +128,7 @@ public final class App {
             // Javalin 7 moved routing off the Javalin instance and into the
             // config block; handlers are registered against config.routes.
             ErrorHandlers.register(config.routes);
+            new AccessGuard(Config.TAILSCALE_HOST, Config.TAILSCALE_LOGIN).register(config.routes);
             aggregatorApi.register(config.routes);
             housingApi.register(config.routes);
             // Registered last because Api ends with a /api/* catch-all.

@@ -302,7 +302,7 @@ function results(r, sent, rates) {
                     ? ` in document duty (${share(rates.documentDuty)})` : ''}.
             </p>
             <div class="table__wrap">
-                <table class="table">
+                <table class="table table--compare">
                     <thead><tr><th scope="col"></th>
                         <th scope="col" class="num">Minimum</th>
                         <th scope="col" class="num">Your choice</th>
@@ -336,7 +336,7 @@ function results(r, sent, rates) {
         <section class="section" aria-labelledby="hc-scenarios">
             <h2 class="section__title" id="hc-scenarios">What would change the maximum price</h2>
             <div class="table__wrap">
-                <table class="table">
+                <table class="table table--compare">
                     <thead><tr><th scope="col">If</th><th scope="col" class="num">K</th>
                         <th scope="col" class="num">Maximum price</th><th scope="col" class="num">Change</th></tr></thead>
                     <tbody>${r.scenarios.map((s) => scenarioRow(s, sent)).join('')}</tbody>

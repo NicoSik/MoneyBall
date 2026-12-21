@@ -3,6 +3,7 @@ package stockapp;
 import io.github.cdimascio.dotenv.Dotenv;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import stockapp.web.AccessGuard;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,6 +53,15 @@ public final class Config {
     // --- Server -------------------------------------------------------------
     public static final int SERVER_PORT = getInt("SERVER_PORT", 9090);
 
+    // --- Phone access -------------------------------------------------------
+    /**
+     * Access from the owner's phone through Tailscale Serve: this machine's
+     * name on the tailnet (mac.example.ts.net) and the Tailscale login that may
+     * use it. Off unless both are set; see web/AccessGuard.
+     */
+    public static final String TAILSCALE_HOST = get("TAILSCALE_HOST", "");
+    public static final String TAILSCALE_LOGIN = get("TAILSCALE_LOGIN", "");
+
     // --- Enable Banking -----------------------------------------------------
     /**
      * Bank account balances through Enable Banking. Optional - the feature
@@ -85,6 +95,9 @@ public final class Config {
         if (DB_PASSWORD.isBlank()) {
             log.warn("DB_PASSWORD is empty; the database connection will likely fail.");
         }
+        if (TAILSCALE_HOST.isBlank() != TAILSCALE_LOGIN.isBlank()) {
+            log.warn("Phone access is off: set both TAILSCALE_HOST and TAILSCALE_LOGIN.");
+        }
     }
 
     /** The startup configuration. Never contains a secret. */
@@ -93,10 +106,12 @@ public final class Config {
                   database : %s (user %s, pool %d)
                   eToro    : %s
                   banks    : %s
+                  phone    : %s
                   port     : %d"""
                 .formatted(DB_URL, DB_USERNAME, DB_POOL_SIZE,
                         ETORO_API_KEY.isBlank() ? "off" : "on",
                         ENABLE_BANKING_APP_ID.isBlank() ? "off" : "on",
+                        AccessGuard.remoteAccess(TAILSCALE_HOST, TAILSCALE_LOGIN) ? "on" : "off",
                         SERVER_PORT);
     }
 

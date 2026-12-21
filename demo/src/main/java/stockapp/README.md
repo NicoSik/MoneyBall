@@ -21,7 +21,7 @@ Everything else lives in a package. The app has two parts:
 | `model/` | Plain data shared across layers |
 | `repo/` | PostgreSQL access |
 | `service/` | The logic, for both parts |
-| `web/` | HTTP routes and the error contract |
+| `web/` | HTTP routes, who may reach them, and the error contract |
 
 ## What's inside
 
@@ -29,7 +29,7 @@ Everything else lives in a package. The app has two parts:
 - `main(args)` — validates config, migrates the database, builds every object, starts the server on 127.0.0.1.
 
 **`Config`**
-- `validate()` — warns on an empty DB password; nothing else is required.
+- `validate()` — warns on an empty DB password, and on half-configured phone access; nothing else is required.
 - `summary()` — the startup configuration, without any secret.
 - `get(key, default)`, `getInt`, `getBool` — one setting: system property, then environment, then `.env`, then the default.
 
@@ -46,5 +46,5 @@ Everything else lives in a package. The app has two parts:
 - New settings go in `Config` with a default, and in `.env.example`.
 - `App` warns at startup when an Enable Banking application ID is set but its
   key file cannot be read, rather than letting bank linking vanish silently.
-- The server binds to `127.0.0.1`. It serves real holdings without
-  authentication.
+- The server binds to `127.0.0.1`. `web/AccessGuard` trusts Tailscale's identity
+  headers only because nothing on the network can reach the port directly.

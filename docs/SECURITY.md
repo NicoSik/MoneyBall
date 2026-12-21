@@ -44,15 +44,36 @@ minutes, so a crafted link cannot attach someone else's consent.
 
 ## Network exposure
 
-The app listens on **127.0.0.1 only** and has **no authentication**. That is appropriate
-for a single-user tool on your own machine and **not** appropriate to expose to
-a network: anyone who can reach the port can trade the paper portfolio, read
-your holdings and see your watchlists. That is why `App` binds to the loopback
-address explicitly — Jetty's default is every interface, which on a café or
-office network would hand all of that to anyone else connected.
+The app listens on **127.0.0.1 only** and has no login of its own. `App` binds to
+the loopback address explicitly — Jetty's default is every interface, which on a
+café or office network would hand your holdings to anyone else connected. Never
+bind it to another interface, the Tailscale one included.
 
-If you ever host it, add authentication first. That also changes the risk
-calculus for anything reachable only because it is local today.
+`web/AccessGuard` runs before every request, the page and its files included,
+and answers 403 unless the request is one of these:
+
+| Request | Accepted when |
+|---|---|
+| From this machine | It is addressed to `localhost`, `127.0.0.1` or `[::1]`, and no proxy passed it on |
+| From your phone | Tailscale Serve passed it on, it is addressed to `TAILSCALE_HOST`, and it comes from `TAILSCALE_LOGIN` |
+
+- **Phone access is off** until both settings are in `.env`.
+- **Serve states who is calling**, in the `Tailscale-User-Login` header, and
+  removes any copy the caller sent. That can be trusted only while nothing on the
+  network reaches the port directly.
+- **A proxied request is never treated as local**, even when it says
+  `Host: localhost`. Another user on your tailnet could otherwise skip the check.
+- **Use Serve, never Funnel.** Funnel publishes to the internet. Its requests
+  carry no login, so the guard refuses them, but do not rely on that alone.
+- **Other websites are kept out.** The address check stops a site that points
+  its own name at 127.0.0.1 (DNS rebinding). A write from a page on another
+  origin is refused.
+
+Whoever can unlock your phone, or sign in to your Tailscale account, can see and
+change what Moneyball holds. If you lose the phone, remove it in the Tailscale
+admin console.
+
+If you ever host the app, add real authentication first.
 
 ## Untrusted input
 
