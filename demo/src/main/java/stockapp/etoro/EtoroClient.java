@@ -114,8 +114,10 @@ public final class EtoroClient {
      * environment with its own key.
      */
     public Portfolio portfolio(boolean demo) {
+        String env = demo ? "demo" : "real";
+        JsonObject aggregate;
         try {
-            return aggregatePortfolio(demo);
+            aggregate = get(HttpUrl.parse(BASE_URL + "/trading/info/" + env + "/aggregate-portfolio"));
         } catch (EtoroException e) {
             if (e.status() != 404) {
                 throw e;
@@ -126,17 +128,62 @@ public final class EtoroClient {
             log.info("aggregate-portfolio is not available on this account; using /pnl");
             return pnlPortfolio(demo);
         }
+        if (!hasCopyTrades(aggregate)) {
+            return parseAggregate(aggregate);
+        }
+        log.info("The eToro account copies another trader; reading the copied positions from /pnl");
+        return withCopyTrades(aggregate, get(HttpUrl.parse(BASE_URL + "/trading/info/" + env + "/pnl")));
     }
 
-    private Portfolio aggregatePortfolio(boolean demo) {
-        String env = demo ? "demo" : "real";
-        JsonObject json = get(HttpUrl.parse(BASE_URL + "/trading/info/" + env + "/aggregate-portfolio"));
-
-        // The payload has been seen both bare and wrapped in "data"; accept either
-        // rather than break on a shape change.
-        JsonObject body = json.has("data") && json.get("data").isJsonObject()
+    /** aggregate-portfolio has been seen both bare and wrapped in "data"; accept either. */
+    private static JsonObject aggregateBody(JsonObject json) {
+        return json.has("data") && json.get("data").isJsonObject()
                 ? json.getAsJsonObject("data")
                 : json;
+    }
+
+    /**
+     * True when the account copies another trader.
+     *
+     * <p>aggregate-portfolio reports each copy trade as one summary with no
+     * positions inside it, so such an account has to be read from {@code /pnl}.
+     */
+    static boolean hasCopyTrades(JsonObject aggregateJson) {
+        JsonArray mirrors = optArray(aggregateBody(aggregateJson), "mirrors");
+        return mirrors != null && !mirrors.isEmpty();
+    }
+
+    /**
+     * The portfolio of an account that copies another trader.
+     *
+     * <p>The positions come from {@code /pnl}, which lists the copied ones. The
+     * totals come from aggregate-portfolio, because {@code /pnl} has no cash
+     * figure. Each copy trade holds cash of its own; it is added to the
+     * account's cash so that the cash line is the whole uninvested amount.
+     */
+    static Portfolio withCopyTrades(JsonObject aggregateJson, JsonObject pnlJson) {
+        Portfolio aggregate = parseAggregate(aggregateJson);
+        Portfolio pnl = parsePnl(pnlJson);
+
+        BigDecimal cash = aggregate.totals().availableCash();
+        JsonArray mirrors = optArray(aggregateBody(aggregateJson), "mirrors");
+        if (mirrors != null) {
+            for (JsonElement element : mirrors) {
+                BigDecimal mirrorCash = element.isJsonObject()
+                        ? decimal(element.getAsJsonObject(), "mirrorAvailableCash") : null;
+                if (mirrorCash != null) {
+                    cash = cash == null ? mirrorCash : cash.add(mirrorCash);
+                }
+            }
+        }
+        Totals totals = new Totals(aggregate.totals().totalValue(), cash,
+                aggregate.totals().balance(), aggregate.totals().currentPnl());
+        return new Portfolio(aggregate.accountCurrency(), totals, pnl.positions());
+    }
+
+    /** Split from the request so the mapping can be exercised on a saved response. */
+    static Portfolio parseAggregate(JsonObject json) {
+        JsonObject body = aggregateBody(json);
 
         String currency = optString(body, "accountCurrency", "USD");
         JsonObject totalsJson = optObject(body, "accountTotals");

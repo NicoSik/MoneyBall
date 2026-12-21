@@ -8,7 +8,10 @@ than through an exported file. Two static keys from `.env` (`ETORO_API_KEY`,
 
 **`EtoroClient`**
 - `configured()` — whether both keys are set.
-- `portfolio(demo)` — positions and account totals; falls back to `pnlPortfolio` on accounts without `aggregate-portfolio`.
+- `portfolio(demo)` — positions and account totals from `aggregate-portfolio`; uses `/pnl` for the positions when the account copies a trader, and on accounts without `aggregate-portfolio`.
+- `hasCopyTrades(json)` — whether an `aggregate-portfolio` response has copy trades, whose positions it leaves out.
+- `withCopyTrades(aggregate, pnl)` — positions from `/pnl`, totals from `aggregate-portfolio`, copy-trade cash added to the cash.
+- `parseAggregate(json)` — the `aggregate-portfolio` mapping on its own, for tests.
 - `pnlPortfolio(demo)` — the same portfolio rebuilt from `/pnl`.
 - `parsePnl(json)` — the `/pnl` mapping on its own, so it can be tested on a saved response.
 - `instruments(ids)` — names and tickers for eToro's numeric instrument ids.
