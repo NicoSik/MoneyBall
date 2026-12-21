@@ -165,6 +165,14 @@ a copy portfolio is not. eToro already knows what each is worth. Resolving them
 to tickers and multiplying by a price would produce numbers that look right and
 are not.
 
+**Copy trades come from `/pnl`.** `aggregate-portfolio` lists only the
+positions opened by hand. It reports each copy trade as one summary under
+`mirrors`, with no positions inside it. When `mirrors` is not empty, the client
+takes the positions from `/pnl`, which lists the copied ones too, and keeps the
+totals from `aggregate-portfolio`, because `/pnl` has no cash figure. The cash
+held inside each copy trade (`mirrorAvailableCash`) is added to the cash line.
+Read alone, `aggregate-portfolio` showed about 4 % of a copying account.
+
 Leverage and direction are stored per holding and surfaced in the UI, because a
 table that renders a leveraged short identically to a shareholding is quietly
 lying about the risk.
