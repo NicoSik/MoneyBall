@@ -110,8 +110,9 @@ things make it safe:
 **Funds are the hard case**, so they resolve apart from shares, in
 `InstrumentResolver.resolveFund`. Nordnet's export has no funds and DNB's fund
 sheets may be empty, so they are entered by hand into their own accounts ("DNB
-Fond", "Nordnet Fond", "SpareBank 1 Fond"). Fund rows in a DNB file go there too, because an import
-replaces its account's whole snapshot and a shares-only file would remove them.
+Fond" and "Nordnet Fond"). Fund rows in a DNB file go there too, because an
+import replaces its account's whole snapshot and a shares-only file would remove
+them.
 
 Only an ISIN confirms a fund. Share classes share a name and can be 2% apart,
 and Yahoo's search returns at most seven of them, not the same ones every time.
